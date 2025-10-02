@@ -1,0 +1,466 @@
+import json
+import os
+import time
+import concurrent.futures
+from datetime import datetime
+import re
+from google import genai
+from google.genai import types
+import threading
+
+# --- KHỞI TẠO VÀ CẤU HÌNH ---
+try:
+    client = genai.Client(api_key="AIzaSyBjv0HuFL4mEPw6Rez1HNPDW4s8iY2aKh0")
+except Exception as e:
+    print(f"Lỗi khởi tạo Gemini Client: {e}")
+    exit()
+
+# API throttling
+API_DELAY = 2.0  # 2 seconds delay
+_api_lock = threading.Lock()
+_last_api_call_time = 0.0
+
+start_time = time.perf_counter()
+
+# Đường dẫn thư mục chứa các file (relative path)
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILES_TO_PROCESS = [
+    "extracted_document_001-015.json",
+    "extracted_document_016-030.json", 
+    "extracted_document_031-045.json",
+    "extracted_document_046-060.json"
+]
+
+def extract_years_from_data(data_text):
+    """Tự động phát hiện các năm có trong dữ liệu báo cáo"""
+    current_year = datetime.now().year
+    years = []
+    
+    # Tìm các năm trong khoảng hợp lý (10 năm gần đây)
+    for year in range(current_year - 10, current_year + 2):
+        if str(year) in data_text:
+            years.append(year)
+    
+    # Sắp xếp và lấy 2 năm gần nhất
+    years = sorted(list(set(years)), reverse=True)[:2]
+    return years if len(years) >= 2 else [current_year, current_year - 1]
+
+def build_precise_extraction_prompt(data_text, years):
+    """Xây dựng prompt siêu chi tiết để extract chính xác từ OCR data"""
+    current_year, previous_year = years[0], years[1]
+    
+    system_prompt = (
+        "Bạn là chuyên gia phân tích báo cáo tài chính ngân hàng Việt Nam với khả năng đọc hiểu dữ liệu OCR. "
+        "Dữ liệu được cung cấp là kết quả OCR từ Google Document AI, chứa nhiều bảng biểu, số liệu được trích từ PDF báo cáo tài chính. "
+        "NHIỆM VỤ: Trích xuất CHÍNH XÁC từng con số từ các bảng cụ thể, KHÔNG ước đoán hay tính toán. "
+        "QUAN TRỌNG: "
+        "- Tìm ĐÚNG bảng, ĐÚNG dòng, ĐÚNG cột theo năm "
+        "- Giá trị âm (trong ngoặc đơn) giữ nguyên dấu âm "
+        "- Đơn vị: Triệu đồng "
+        "- Nếu không tìm thấy chính xác, trả về 0 "
+        "- Loại bỏ dấu phẩy, dấu chấm phân cách hàng nghìn"
+    )
+    
+    extraction_request = f"""
+TRÍCH XUẤT DỮ LIỆU TÀI CHÍNH CHÍNH XÁC CHO {current_year} và {previous_year}:
+
+I. TÌM BẢNG "BÁO CÁO TÌNH HÌNH TÀI CHÍNH HỢP NHẤT":
+1. TỔNG TÀI SẢN CÓ (dòng cuối cùng của phần Tài sản)
+   - Tìm dòng "TỔNG TÀI SẢN CÓ" 
+   - Lấy 2 số cuối dòng tương ứng 2 năm
+
+2. Cho vay khách hàng:
+   - Tìm mục "VI. Cho vay khách hàng"
+   - Lấy số ở dòng "Cho vay khách hàng" (không phải dòng con)
+
+3. Dự phòng rủi ro cho vay khách hàng:
+   - Tìm dòng "Dự phòng rủi ro cho vay khách hàng"
+   - Số âm (có dấu âm hoặc trong ngoặc)
+
+4. Tiền gửi của khách hàng:
+   - Tìm "III. Tiền gửi của khách hàng"
+
+5. Vốn chủ sở hữu:
+   - Tìm "VIII. Vốn và các quỹ" hoặc tương tự
+
+6. Tài sản thanh khoản cao:
+   - Tiền mặt, vàng bạc: tìm "I. Tiền mặt, vàng bạc, đá quý"  
+   - Tiền gửi tại NHNN: tìm "II. Tiền gửi tại NHNN"
+   - Chứng khoán kinh doanh: tìm "IV. Chứng khoán kinh doanh"
+
+II. TÌM BẢNG "BÁO CÁO KẾT QUẢ HOẠT ĐỘNG":
+7. Thu nhập lãi: tìm "Thu nhập lãi và các khoản thu nhập tương tự"
+8. Chi phí lãi: tìm "Chi phí lãi và các chi phí tương tự" 
+9. Lãi thuần dịch vụ: tìm "Lãi thuần từ hoạt động dịch vụ"
+10. Lãi thuần ngoại hối: tìm "Lãi thuần từ hoạt động kinh doanh ngoại hối"
+11. Chi phí hoạt động: tìm "Chi phí hoạt động"
+12. Chi phí dự phòng: tìm "Chi phí dự phòng rủi ro tín dụng"
+13. Lợi nhuận trước thuế: tìm "Tổng lợi nhuận trước thuế"
+14. Lợi nhuận sau thuế: tìm "Lợi nhuận sau thuế TNDN"
+
+III. TÌM BẢNG "PHÂN TÍCH CHẤT LƯỢNG NỢ CHO VAY":
+15. Nợ dưới tiêu chuẩn: tìm dòng chính xác "Nợ dưới tiêu chuẩn"
+16. Nợ nghi ngờ: tìm dòng "Nợ nghi ngờ"  
+17. Nợ có khả năng mất vốn: tìm dòng "Nợ có khả năng mất vốn"
+
+VÍ DỤ CÁCH ĐỌC:
+Nếu thấy bảng:
+```
+                        31/03/2025    31/12/2024
+                        triệu đồng    triệu đồng
+Nợ đủ tiêu chuẩn        1.748.752.987  1.677.704.259
+Nợ cần chú ý            23.735.068     22.898.528
+Nợ dưới tiêu chuẩn      6.431.018      2.817.030
+Nợ nghi ngờ             5.461.389      4.824.119
+Nợ có khả năng mất vốn  16.078.780     13.710.778
+```
+
+Thì: 
+- no_duoi_tieu_chuan_current = 6431018 (cột {current_year})
+- no_duoi_tieu_chuan_previous = 2817030 (cột {previous_year})
+
+DỮ LIỆU OCR: {data_text}
+"""
+    
+    return system_prompt, extraction_request, current_year, previous_year
+
+def build_standardized_schema():
+    """Schema chuẩn hóa với current/previous"""
+    return types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "metadata": types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "current_year": types.Schema(type=types.Type.INTEGER),
+                    "previous_year": types.Schema(type=types.Type.INTEGER),
+                    "extraction_date": types.Schema(type=types.Type.STRING),
+                    "file_source": types.Schema(type=types.Type.STRING)
+                }
+            ),
+            "BCTC_COBAN": types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "tong_tai_san_current": types.Schema(type=types.Type.INTEGER),
+                    "tong_tai_san_previous": types.Schema(type=types.Type.INTEGER),
+                    "cho_vay_kh_current": types.Schema(type=types.Type.INTEGER),
+                    "cho_vay_kh_previous": types.Schema(type=types.Type.INTEGER),
+                    "du_phong_rrtc_current": types.Schema(type=types.Type.INTEGER),
+                    "du_phong_rrtc_previous": types.Schema(type=types.Type.INTEGER),
+                    "tien_gui_kh_current": types.Schema(type=types.Type.INTEGER),
+                    "tien_gui_kh_previous": types.Schema(type=types.Type.INTEGER),
+                    "vcs_huu_current": types.Schema(type=types.Type.INTEGER),
+                    "vcs_huu_previous": types.Schema(type=types.Type.INTEGER),
+                }
+            ),
+            "THANH_KHOAN": types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "tm_vang_bac_current": types.Schema(type=types.Type.INTEGER),
+                    "tm_vang_bac_previous": types.Schema(type=types.Type.INTEGER),
+                    "tg_nhnn_current": types.Schema(type=types.Type.INTEGER),
+                    "tg_nhnn_previous": types.Schema(type=types.Type.INTEGER),
+                    "ck_kinh_doanh_current": types.Schema(type=types.Type.INTEGER),
+                    "ck_kinh_doanh_previous": types.Schema(type=types.Type.INTEGER),
+                }
+            ),
+            "KET_QUA_KD": types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "thu_nhap_lai_current": types.Schema(type=types.Type.INTEGER),
+                    "thu_nhap_lai_previous": types.Schema(type=types.Type.INTEGER),
+                    "chi_phi_lai_current": types.Schema(type=types.Type.INTEGER),
+                    "chi_phi_lai_previous": types.Schema(type=types.Type.INTEGER),
+                    "lai_thuan_dv_current": types.Schema(type=types.Type.INTEGER),
+                    "lai_thuan_dv_previous": types.Schema(type=types.Type.INTEGER),
+                    "lai_thuan_ngoai_hoi_current": types.Schema(type=types.Type.INTEGER),
+                    "lai_thuan_ngoai_hoi_previous": types.Schema(type=types.Type.INTEGER),
+                    "chi_phi_hoat_dong_current": types.Schema(type=types.Type.INTEGER),
+                    "chi_phi_hoat_dong_previous": types.Schema(type=types.Type.INTEGER),
+                    "chi_phi_du_phong_rrtc_current": types.Schema(type=types.Type.INTEGER),
+                    "chi_phi_du_phong_rrtc_previous": types.Schema(type=types.Type.INTEGER),
+                    "ln_truoc_thue_current": types.Schema(type=types.Type.INTEGER),
+                    "ln_truoc_thue_previous": types.Schema(type=types.Type.INTEGER),
+                    "ln_sau_thue_current": types.Schema(type=types.Type.INTEGER),
+                    "ln_sau_thue_previous": types.Schema(type=types.Type.INTEGER),
+                }
+            ),
+            "NO_XAU": types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "no_duoi_tieu_chuan_current": types.Schema(type=types.Type.INTEGER),
+                    "no_duoi_tieu_chuan_previous": types.Schema(type=types.Type.INTEGER),
+                    "no_nghi_ngo_current": types.Schema(type=types.Type.INTEGER),
+                    "no_nghi_ngo_previous": types.Schema(type=types.Type.INTEGER),
+                    "no_mat_von_current": types.Schema(type=types.Type.INTEGER),
+                    "no_mat_von_previous": types.Schema(type=types.Type.INTEGER),
+                }
+            ),
+        }
+    )
+
+def preprocess_ocr_data(data_text):
+    """Tiền xử lý dữ liệu OCR để cải thiện độ chính xác"""
+    # Loại bỏ các ký tự đặc biệt và chuẩn hóa
+    data_text = re.sub(r'\s+', ' ', data_text)  # Normalize whitespace
+    
+    # Cải thiện định dạng số
+    data_text = re.sub(r'(\d{1,3}(?:\.\d{3})+)', lambda m: m.group(1).replace('.', ''), data_text)
+    
+    # Tìm và highlight các phần quan trọng
+    important_sections = [
+        "BÁO CÁO TÌNH HÌNH TÀI CHÍNH",
+        "BÁO CÁO KẾT QUẢ HOẠT ĐỘNG", 
+        "PHÂN TÍCH CHẤT LƯỢNG NỢ",
+        "TỔNG TÀI SẢN CÓ",
+        "Cho vay khách hàng",
+        "Nợ dưới tiêu chuẩn",
+        "Nợ nghi ngờ"
+    ]
+    
+    for section in important_sections:
+        data_text = data_text.replace(section, f"\n*** {section} ***\n")
+    
+    return data_text
+
+def load_and_preprocess_file(file_path):
+    """Đọc và tiền xử lý file JSON"""
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        # Chuyển đổi thành text và tiền xử lý OCR
+        data_text = json.dumps(data, ensure_ascii=False, indent=2)
+        data_text = preprocess_ocr_data(data_text)
+        
+        return data_text, os.path.basename(file_path)
+    except Exception as e:
+        print(f"Lỗi đọc file {file_path}: {e}")
+        return None, None
+
+def process_single_file(file_path):
+    """Xử lý một file với rate limiting"""
+    print(f"🔄 Đang xử lý file: {os.path.basename(file_path)}")
+    
+    # Đọc và tiền xử lý
+    data_text, filename = load_and_preprocess_file(file_path)
+    if not data_text:
+        return None
+    
+    # Phát hiện năm và xây dựng prompt
+    years = extract_years_from_data(data_text)
+    system_prompt, extraction_request, current_year, previous_year = build_precise_extraction_prompt(data_text, years)
+    response_schema = build_standardized_schema()
+    
+    try:
+        # Rate limiting
+        global _last_api_call_time
+        with _api_lock:
+            now = time.monotonic()
+            elapsed = now - _last_api_call_time
+            if elapsed < API_DELAY:
+                wait_time = API_DELAY - elapsed
+                print(f"⏳ Đợi {wait_time:.1f}s để tránh rate limit...")
+                time.sleep(wait_time)
+            _last_api_call_time = time.monotonic()
+        
+        # Gọi API Flash với temperature thấp để đảm bảo chính xác
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=extraction_request,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                response_mime_type="application/json",
+                response_schema=response_schema,
+                temperature=0.0  # Temperature = 0 để đảm bảo kết quả ổn định nhất
+            )
+        )
+        
+        # Parse kết quả
+        extracted_data = json.loads(response.text)
+        
+        # Thêm metadata
+        extracted_data["metadata"] = {
+            "current_year": current_year,
+            "previous_year": previous_year,
+            "extraction_date": datetime.now().isoformat(),
+            "file_source": filename
+        }
+        
+        print(f"✅ Hoàn thành xử lý file: {filename}")
+        return extracted_data
+        
+    except Exception as e:
+        print(f"❌ Lỗi xử lý file {filename}: {e}")
+        return None
+
+def merge_extracted_data(results):
+    """Ghép dữ liệu từ nhiều file với ưu tiên giá trị khác 0"""
+    merged_data = {
+        "metadata": {
+            "merged_files": [],
+            "merge_date": datetime.now().isoformat(),
+            "current_year": None,
+            "previous_year": None
+        },
+        "BCTC_COBAN": {},
+        "THANH_KHOAN": {},
+        "KET_QUA_KD": {},
+        "NO_XAU": {}
+    }
+    
+    for result in results:
+        if result and "metadata" in result:
+            merged_data["metadata"]["merged_files"].append(result["metadata"]["file_source"])
+            
+            # Lấy năm từ file đầu tiên
+            if merged_data["metadata"]["current_year"] is None:
+                merged_data["metadata"]["current_year"] = result["metadata"]["current_year"]
+                merged_data["metadata"]["previous_year"] = result["metadata"]["previous_year"]
+            
+            # Ghép dữ liệu - ưu tiên giá trị lớn hơn 0
+            for section in ["BCTC_COBAN", "THANH_KHOAN", "KET_QUA_KD", "NO_XAU"]:
+                if section in result:
+                    for key, value in result[section].items():
+                        if key not in merged_data[section] or (value != 0 and merged_data[section][key] == 0):
+                            merged_data[section][key] = value
+    
+    return merged_data
+
+def calculate_camel_ratios(data):
+    """Tính toán các chỉ số CAMEL"""
+    ratios = {}
+    
+    bctc = data.get("BCTC_COBAN", {})
+    kqkd = data.get("KET_QUA_KD", {})
+    no_xau = data.get("NO_XAU", {})
+    
+    try:
+        # NPL Ratio (Asset Quality) - %
+        total_npl = (no_xau.get("no_duoi_tieu_chuan_current", 0) + 
+                    no_xau.get("no_nghi_ngo_current", 0) + 
+                    no_xau.get("no_mat_von_current", 0))
+        cho_vay = bctc.get("cho_vay_kh_current", 0)
+        if cho_vay > 0:
+            ratios["NPL_Ratio"] = round((total_npl / cho_vay) * 100, 2)
+        
+        # Loan Loss Coverage Ratio (Asset Quality) - %
+        du_phong = abs(bctc.get("du_phong_rrtc_current", 0))
+        if total_npl > 0:
+            ratios["LLCR"] = round((du_phong / total_npl) * 100, 2)
+        
+        # ROA (Earnings) - %
+        ln_sau_thue = kqkd.get("ln_sau_thue_current", 0)
+        avg_assets = (bctc.get("tong_tai_san_current", 0) + 
+                     bctc.get("tong_tai_san_previous", 0)) / 2
+        if avg_assets > 0:
+            ratios["ROA"] = round((ln_sau_thue / avg_assets) * 100, 4)
+        
+        # ROE (Earnings) - %
+        avg_equity = (bctc.get("vcs_huu_current", 0) + 
+                     bctc.get("vcs_huu_previous", 0)) / 2
+        if avg_equity > 0:
+            ratios["ROE"] = round((ln_sau_thue / avg_equity) * 100, 2)
+        
+        # LDR (Liquidity) - %
+        tien_gui = bctc.get("tien_gui_kh_current", 0)
+        if tien_gui > 0:
+            ratios["LDR"] = round((cho_vay / tien_gui) * 100, 2)
+        
+        # CAR (Capital Adequacy) - ước tính
+        if cho_vay > 0 and avg_equity > 0:
+            ratios["CAR_Estimate"] = round((avg_equity / cho_vay) * 100, 2)
+            
+    except Exception as e:
+        print(f"Lỗi tính toán chỉ số CAMEL: {e}")
+    
+    return ratios
+
+def validate_extracted_data(data):
+    """Validate dữ liệu đã trích xuất"""
+    print("\n🔍 KIỂM TRA DỮ LIỆU TRÍCH XUẤT:")
+    
+    current_year = data["metadata"]["current_year"]
+    previous_year = data["metadata"]["previous_year"]
+    
+    bctc = data.get("BCTC_COBAN", {})
+    no_xau = data.get("NO_XAU", {})
+    
+    # Kiểm tra một số giá trị quan trọng
+    print(f"\n📊 Dữ liệu chính:")
+    print(f"   • Tổng tài sản {current_year}: {bctc.get('tong_tai_san_current', 0):,}")
+    print(f"   • Tổng tài sản {previous_year}: {bctc.get('tong_tai_san_previous', 0):,}")
+    print(f"   • Cho vay KH {current_year}: {bctc.get('cho_vay_kh_current', 0):,}")
+    print(f"   • Nợ dưới tiêu chuẩn {current_year}: {no_xau.get('no_duoi_tieu_chuan_current', 0):,}")
+    print(f"   • Nợ dưới tiêu chuẩn {previous_year}: {no_xau.get('no_duoi_tieu_chuan_previous', 0):,}")
+    
+    # Cảnh báo nếu có giá trị bất thường
+    if bctc.get('tong_tai_san_current', 0) < 1000000:  # < 1 tỷ triệu đồng
+        print("⚠️  CẢNH BÁO: Tổng tài sản current có vẻ quá nhỏ!")
+    
+    if no_xau.get('no_duoi_tieu_chuan_current', 0) == 0:
+        print("⚠️  CẢNH BÁO: Nợ dưới tiêu chuẩn = 0, có thể chưa trích xuất được!")
+
+# --- MAIN EXECUTION ---
+print("🚀 Bắt đầu xử lý tuần tự 4 file với prompt cải tiến...")
+
+file_paths = [os.path.join(BASE_DIR, f) for f in FILES_TO_PROCESS if os.path.exists(os.path.join(BASE_DIR, f))]
+
+if not file_paths:
+    print("❌ Không tìm thấy file nào để xử lý!")
+    exit()
+
+api_start = time.perf_counter()
+
+# Xử lý tuần tự để tránh rate limit
+results = []
+for file_path in file_paths:
+    result = process_single_file(file_path)
+    if result:
+        results.append(result)
+
+api_end = time.perf_counter()
+
+if not results:
+    print("❌ Không có dữ liệu nào được trích xuất thành công!")
+    exit()
+
+print(f"\n✅ Đã xử lý thành công {len(results)}/{len(file_paths)} file")
+
+# Ghép dữ liệu
+print("🔗 Đang ghép dữ liệu từ các file...")
+merged_data = merge_extracted_data(results)
+
+# Validate dữ liệu
+validate_extracted_data(merged_data)
+
+# Tính toán chỉ số CAMEL
+print("\n📊 Đang tính toán chỉ số CAMEL...")
+camel_ratios = calculate_camel_ratios(merged_data)
+merged_data["CAMEL_RATIOS"] = camel_ratios
+
+# Hiển thị kết quả
+total_end = time.perf_counter()
+
+print("\n" + "="*80)
+print("📋 KẾT QUẢ TRÍCH XUẤT CHÍNH XÁC")
+print("="*80)
+
+print(f"\n📊 Chỉ số CAMEL:")
+for ratio_name, value in camel_ratios.items():
+    print(f"   • {ratio_name}: {value}%")
+
+print(f"\n⏱️  Báo cáo thời gian:")
+print(f"   • Thời gian xử lý API: {api_end - api_start:.3f} giây")
+print(f"   • Tổng thời gian: {total_end - start_time:.3f} giây")
+
+# Lưu kết quả
+output_file = os.path.join(BASE_DIR, "camel_analysis_result_v2.json")
+try:
+    with open(output_file, 'w', encoding='utf-8') as f:
+        json.dump(merged_data, f, indent=4, ensure_ascii=False)
+    print(f"\n💾 Đã lưu kết quả vào: {output_file}")
+except Exception as e:
+    print(f"❌ Lỗi lưu file: {e}")
+
+print("\n🎯 Hoàn thành!")

@@ -14,7 +14,7 @@
 #
 
 # [START documentai_process_document]
-from typing import Optional
+from typing import Optional, List
 
 from google.cloud import documentai  # type: ignore
 from google.api_core.client_options import ClientOptions
@@ -26,7 +26,7 @@ import json
 # TODO(developer): Uncomment these variables before running the sample.
 project_id = "93901024959"
 location = "us" # Format is "us" or "eu"
-processor_id = "c2e9b976dc4e189e" # Create processor before running sample
+processor_id = "20794cdb502a11cf" # Create processor before running sample
 file_path = "demo.pdf"
 mime_type = "application/pdf" # Refer to https://cloud.google.com/document-ai/docs/file-types for supported file types
 field_mask = "text,entities,pages.pageNumber"  # Optional. The fields to return in the Document object.
@@ -42,6 +42,7 @@ def process_document_sample(
     field_mask: Optional[str] = None,
     processor_version_id: Optional[str] = None,
     output_json_path: Optional[str] = None,
+    pages_to_process: Optional[List[int]] = None,
 ) -> None:
     # You must set the `api_endpoint` if you use a location other than "us".
     opts = ClientOptions(api_endpoint=f"{location}-documentai.googleapis.com")
@@ -65,14 +66,14 @@ def process_document_sample(
     # Load binary data
     raw_document = documentai.RawDocument(content=image_content, mime_type=mime_type)
 
-    # For more information: https://cloud.google.com/document-ai/docs/reference/rest/v1/ProcessOptions
-    # Optional: Additional configurations for processing.
-    process_options = documentai.ProcessOptions(
-        # Process only specific pages
-        individual_page_selector=documentai.ProcessOptions.IndividualPageSelector(
-            pages=[1]
+    # Configure process_options: if pages_to_process provided, use IndividualPageSelector
+    process_options = None
+    if pages_to_process:
+        process_options = documentai.ProcessOptions(
+            individual_page_selector=documentai.ProcessOptions.IndividualPageSelector(
+                pages=pages_to_process
+            )
         )
-    )
 
     # Configure the process request
     request = documentai.ProcessRequest(
@@ -121,6 +122,8 @@ if __name__ == "__main__":
     import argparse
     import os
     import traceback
+    import json
+    from typing import List
 
     parser = argparse.ArgumentParser(description="Run Document AI processing")
     parser.add_argument("--project_id", default=project_id)
@@ -130,8 +133,39 @@ if __name__ == "__main__":
     parser.add_argument("--mime_type", default=mime_type)
     parser.add_argument("--field_mask", default=field_mask)
     parser.add_argument("--processor_version_id", default=None)
-    parser.add_argument("--output_json_path", default=None)
+    parser.add_argument("--output_json_path", default="extracted_document.json")
+    parser.add_argument("--max_pages_per_request", type=int, default=15,
+                        help="Document AI page limit per request (default 30)")
     args = parser.parse_args()
+
+    def merge_json_files(file_paths: List[str], output_dir: str):
+        """
+        Merge groups of 4 JSON files into a single JSON file stored in output_dir.
+        Each merged file is a JSON array of the individual JSON objects.
+        """
+        os.makedirs(output_dir, exist_ok=True)
+        # process in groups of 4
+        for i in range(0, len(file_paths), 4):
+            group = file_paths[i : i + 4]
+            merged = []
+            for fp in group:
+                try:
+                    with open(fp, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        merged.append(data)
+                except Exception as e:
+                    print(f"Warning: failed to read {fp}: {e}")
+            if merged:
+                # name merged file by first and last of group (keeping original numeric suffix if present)
+                base_names = [os.path.splitext(os.path.basename(p))[0] for p in group]
+                out_name = f"merged_{base_names[0]}__{base_names[-1]}.json"
+                out_path = os.path.join(output_dir, out_name)
+                try:
+                    with open(out_path, "w", encoding="utf-8") as f:
+                        json.dump(merged, f, ensure_ascii=False, indent=2)
+                    print(f"Merged {len(group)} files -> {out_path}")
+                except Exception as e:
+                    print(f"Failed to write merged file {out_path}: {e}")
 
     # Quick checks
     if not os.path.isfile(args.file_path):
@@ -144,17 +178,61 @@ if __name__ == "__main__":
             creds = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
             if not creds:
                 print("Warning: GOOGLE_APPLICATION_CREDENTIALS not set (will use default ADC if available).")
-            process_document_sample(
-                project_id=args.project_id,
-                location=args.location,
-                processor_id=args.processor_id,
-                file_path=args.file_path,
-                mime_type=args.mime_type,
-                field_mask=args.field_mask,
-                processor_version_id=args.processor_version_id,
-                output_json_path=args.output_json_path,
-            )
-        except Exception as e:
+
+            # Count PDF pages using pypdf
+            try:
+                from pypdf import PdfReader
+            except ImportError:
+                print("Please install pypdf to enable automatic splitting: pip install pypdf")
+                raise
+
+            reader = PdfReader(args.file_path)
+            total_pages = len(reader.pages)
+            page_limit = args.max_pages_per_request
+
+            if total_pages <= page_limit:
+                # Single request
+                process_document_sample(
+                    project_id=args.project_id,
+                    location=args.location,
+                    processor_id=args.processor_id,
+                    file_path=args.file_path,
+                    mime_type=args.mime_type,
+                    field_mask=args.field_mask,
+                    processor_version_id=args.processor_version_id,
+                    output_json_path=args.output_json_path,
+                    pages_to_process=None,
+                )
+            else:
+                # Split into chunks of at most page_limit
+                base, ext = os.path.splitext(args.output_json_path)
+                produced_files: List[str] = []
+                for start in range(1, total_pages + 1, page_limit):
+                    end = min(start + page_limit - 1, total_pages)
+                    pages = list(range(start, end + 1))
+                    out_path = f"{base}_{start:03d}-{end:03d}{ext}"
+                    print(f"Processing pages {start}-{end} -> {out_path}")
+                    process_document_sample(
+                        project_id=args.project_id,
+                        location=args.location,
+                        processor_id=args.processor_id,
+                        file_path=args.file_path,
+                        mime_type=args.mime_type,
+                        field_mask=args.field_mask,
+                        processor_version_id=args.processor_version_id,
+                        output_json_path=out_path,
+                        pages_to_process=pages,
+                    )
+                    produced_files.append(out_path)
+
+                # If at least 4 produced files, merge in groups of 4 into a separate folder
+                if produced_files:
+                    merged_dir = os.path.join(os.path.dirname(args.output_json_path) or ".", "merged_results")
+                    if len(produced_files) >= 4:
+                        merge_json_files(produced_files, merged_dir)
+                    else:
+                        print(f"Produced {len(produced_files)} files (<4); skipping merge.")
+        except Exception:
             print("Processing failed:")
             traceback.print_exc()
 # [END documentai_process_document]

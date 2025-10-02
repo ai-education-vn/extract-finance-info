@@ -1,0 +1,67 @@
+{
+    "metadata": {
+        "merged_files": [
+            "extracted_document_001-015.json",
+            "extracted_document_016-030.json",
+            "extracted_document_031-045.json",
+            "extracted_document_046-060.json"
+        ],
+        "merge_date": "2025-10-02T09:58:57.291148",
+        "current_year": 2025,
+        "previous_year": 2024
+    },
+    "BCTC_COBAN": {
+        "tong_tai_san_current": 2508912566,
+        "tong_tai_san_previous": 2385387732,
+        "cho_vay_kh_current": 1800459242,
+        "cho_vay_kh_previous": 1721954714,
+        "du_phong_rrtc_current": -38269013,
+        "du_phong_rrtc_previous": -30775232,
+        "tien_gui_kh_current": 1621227454,
+        "tien_gui_kh_previous": 1606316685,
+        "vcs_huu_current": 153982172,
+        "vcs_huu_previous": 148504708
+    },
+    "THANH_KHOAN": {
+        "tm_vang_bac_current": 11147549,
+        "tm_vang_bac_previous": 11517746,
+        "tg_nhnn_current": 13043069,
+        "tg_nhnn_previous": 34431657,
+        "ck_kinh_doanh_current": 3211458,
+        "ck_kinh_doanh_previous": 2798875
+    },
+    "KET_QUA_KD": {
+        "thu_nhap_lai_current": 32684212,
+        "thu_nhap_lai_previous": 30951965,
+        "chi_phi_lai_current": -17208997,
+        "chi_phi_lai_previous": -15777729,
+        "lai_thuan_dv_current": 1610539,
+        "lai_thuan_dv_previous": 1778753,
+        "lai_thuan_ngoai_hoi_current": 912866,
+        "lai_thuan_ngoai_hoi_previous": 1344217,
+        "chi_phi_hoat_dong_current": -5519223,
+        "chi_phi_hoat_dong_previous": -4807448,
+        "chi_phi_du_phong_rrtc_current": -7469663,
+        "chi_phi_du_phong_rrtc_previous": -7721343,
+        "ln_truoc_thue_current": 6823198,
+        "ln_truoc_thue_previous": 6210282,
+        "ln_sau_thue_current": 5499387,
+        "ln_sau_thue_previous": 5002524
+    },
+    "NO_XAU": {
+        "no_duoi_tieu_chuan_current": 6431018,
+        "no_duoi_tieu_chuan_previous": 5461389,
+        "no_nghi_ngo_current": 2817030,
+        "no_nghi_ngo_previous": 4824119,
+        "no_mat_von_current": 16078780,
+        "no_mat_von_previous": 13710778
+    },
+    "CAMEL_RATIOS": {
+        "NPL_Ratio": 1.41,
+        "LLCR": 151.1,
+        "ROA": 0.2247,
+        "ROE": 3.64,
+        "LDR": 111.06,
+        "CAR_Estimate": 8.4
+    }
+}
