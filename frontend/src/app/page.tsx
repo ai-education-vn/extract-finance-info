@@ -1,0 +1,328 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import Image from "next/image";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Upload, FileText, BarChart3 } from "lucide-react";
+import { apiClient } from "@/services/api-client";
+import { useWebSocket } from "@/hooks/use-websocket";
+import { Document, ProgressInfo } from "@/types/document";
+import { ExtractionResult } from "@/types/camel";
+import { CamelResults } from "@/components/camel/camel-results";
+
+export default function Home() {
+  const [file, setFile] = useState<File | null>(null);
+  const [document, setDocument] = useState<Document | null>(null);
+  const [progress, setProgress] = useState<ProgressInfo | null>(null);
+  const [extractionResult, setExtractionResult] =
+    useState<ExtractionResult | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const wsUrl = document ? `ws://localhost:8000/ws/${document.id}` : null;
+  const { isConnected, lastMessage } = useWebSocket(wsUrl);
+
+  // Handle file selection
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = event.target.files?.[0];
+    if (selectedFile) {
+      setFile(selectedFile);
+      setError(null);
+    }
+  };
+
+  // Upload document
+  const handleUpload = async () => {
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+      setError(null);
+      const response = await apiClient.uploadDocument(file);
+      setDocument(response.data);
+      setProgress(response.progress || null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Start document processing
+  const handleProcess = async () => {
+    if (!document) return;
+
+    try {
+      setError(null);
+      await apiClient.processDocument(document.id);
+      // Processing status will be updated via WebSocket
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Processing failed");
+    }
+  };
+
+  // Start CAMEL extraction
+  const handleExtract = async () => {
+    if (!document) return;
+
+    try {
+      setError(null);
+      await apiClient.extractCamelData(document.id);
+      // Extraction status will be updated via WebSocket
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Extraction failed");
+    }
+  };
+
+  // Get final results when completed
+  const handleGetResults = async () => {
+    if (!document) return;
+
+    try {
+      const response = await apiClient.getExtractionResult(document.id);
+      setExtractionResult(response.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to get results");
+    }
+  };
+
+  // prevent re-processing same WS message and avoid repeated status calls
+  const lastProcessedWsRef = useRef<string | null>(null);
+  const isRefreshingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!lastMessage || !document) return;
+
+    type WsMessage = {
+      timestamp?: string;
+      document_id?: string;
+      progress?: ProgressInfo;
+      status?: string;
+      [key: string]: unknown;
+    };
+
+    let parsed: WsMessage | null = null;
+    try {
+      parsed = JSON.parse(lastMessage) as WsMessage;
+    } catch (err) {
+      console.error("Failed to parse WebSocket message:", err);
+      return;
+    }
+
+    // identify message uniquely (prefer timestamp, fallback to document_id or raw message)
+    const msgKey = parsed.timestamp ?? parsed.document_id ?? lastMessage;
+    if (lastProcessedWsRef.current === msgKey) {
+      // already handled this message — skip
+      return;
+    }
+    lastProcessedWsRef.current = msgKey;
+
+    // update progress if present
+    if (parsed.progress) {
+      setProgress(parsed.progress);
+    }
+
+    // update status immediately from WS payload if available
+    if (typeof parsed.status === "string") {
+      setDocument((prev) =>
+        prev ? { ...prev, status: parsed.status as Document["status"] } : prev
+      );
+    }
+
+    // When final step reported, refresh authoritative status/result once
+    const pct = parsed.progress?.progress_percentage ?? null;
+    const wsStatus = parsed.status ?? null;
+    const isFinal =
+      pct === 100 || ["processed", "completed", "failed"].includes(wsStatus as string);
+
+    if (isFinal && !isRefreshingRef.current) {
+      isRefreshingRef.current = true;
+      // slight delay to let backend finish writing
+      setTimeout(async () => {
+        try {
+          const statusResp = await apiClient.getDocumentStatus(document.id);
+          setDocument(statusResp.data);
+          setProgress(statusResp.progress || null);
+
+          if (statusResp.data?.status === "completed") {
+            try {
+              const resultResp = await apiClient.getExtractionResult(
+                document.id
+              );
+              setExtractionResult(resultResp.data);
+            } catch (err) {
+              console.error("Failed to fetch extraction result:", err);
+            }
+          }
+        } catch (err) {
+          console.error("Failed to refresh status after WS update:", err);
+        } finally {
+          // allow future refreshes for new messages
+          isRefreshingRef.current = false;
+        }
+      }, 800);
+    }
+  }, [lastMessage]); // depend only on incoming WS message
+
+  const getStatusBadge = (status: string) => {
+    const variants: Record<
+      string,
+      "default" | "secondary" | "destructive" | "outline"
+    > = {
+      uploaded: "outline",
+      processing: "default",
+      processed: "secondary",
+      extracting: "default",
+      completed: "secondary",
+      failed: "destructive",
+    };
+    return (
+      <Badge variant={variants[status] || "outline"}>
+        {status.toUpperCase()}
+      </Badge>
+    );
+  };
+
+  return (
+    <div className="container mx-auto p-6 max-w-4xl">
+      <div className="text-center mb-8">
+        <h1 className="text-3xl font-bold mb-2">
+          CAMELS Financial Data Extraction
+        </h1>
+        <p className="text-muted-foreground">
+          Upload PDF financial documents to extract CAMELS ratios
+        </p>
+      </div>
+
+      {/* Upload Section */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Upload className="h-5 w-5" />
+            Upload Document
+          </CardTitle>
+          <CardDescription>
+            Select a PDF financial document for processing
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-4">
+            <Input
+              type="file"
+              accept=".pdf"
+              onChange={handleFileSelect}
+              disabled={isUploading}
+            />
+            <Button
+              onClick={handleUpload}
+              disabled={!file || isUploading}
+              className="min-w-[100px]"
+            >
+              {isUploading ? "Uploading..." : "Upload"}
+            </Button>
+          </div>
+          {file && (
+            <p className="text-sm text-muted-foreground">
+              Selected: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Document Status */}
+      {document && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5" />
+              Document Status
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span>File: {document.filename}</span>
+              {getStatusBadge(document.status)}
+            </div>
+
+            {document.total_pages && (
+              <p className="text-sm text-muted-foreground">
+                Total pages: {document.total_pages}
+              </p>
+            )}
+
+            {/* WebSocket Connection Status */}
+            <div className="flex items-center gap-2">
+              <div
+                className={`w-2 h-2 rounded-full ${
+                  isConnected ? "bg-green-500" : "bg-red-500"
+                }`}
+              />
+              <span className="text-sm text-muted-foreground">
+                {isConnected ? "Connected" : "Disconnected"}
+              </span>
+            </div>
+
+            {/* Progress */}
+            {progress && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span>{progress.current_step}</span>
+                  <span>{progress.progress_percentage}%</span>
+                </div>
+                <Progress value={progress.progress_percentage} />
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex gap-2">
+              {document.status === "uploaded" && (
+                <Button onClick={handleProcess}>Start Processing</Button>
+              )}
+              {document.status === "processed" && (
+                <Button onClick={handleExtract}>Extract CAMELS Data</Button>
+              )}
+              {document.status === "completed" && (
+                <Button onClick={handleGetResults} variant="outline">
+                  View Results
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Error Display */}
+      {error && (
+        <Alert className="mb-6" variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Results */}
+      {extractionResult && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="h-5 w-5" />
+              CAMELS Analysis Results
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CamelResults result={extractionResult} />
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
