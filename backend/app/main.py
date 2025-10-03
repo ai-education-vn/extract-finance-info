@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .presentation.api.v1 import documents
+from .presentation.api.v1 import websocket
 from .core.config import settings
 
 app = FastAPI(
@@ -23,6 +24,7 @@ app.include_router(
     prefix=f"{settings.API_V1_STR}/documents",
     tags=["documents"]
 )
+app.include_router(websocket.router, prefix="")
 
 @app.get("/health")
 async def health_check():

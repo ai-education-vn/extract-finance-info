@@ -6,7 +6,7 @@ import threading
 from google import genai
 from datetime import datetime
 from google.genai import types
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional, Callable, Awaitable
 
 from ...core.config import settings
 
@@ -16,21 +16,63 @@ class GeminiExtractionService:
         self._api_lock = threading.Lock()
         self._last_api_call_time = 0.0
     
-    async def extract_camel_data(self, json_files: List[str]) -> Dict[str, Any]:
-        """Extract CAMEL data from processed JSON files using the same logic as extract_camels_v3_parallel.py"""
+    async def extract_camel_data(
+        self,
+        json_files: List[str],
+        progress_callback: Optional[Callable[[int, int, str], Awaitable[None]]] = None
+    ) -> Dict[str, Any]:
+        """Extract CAMEL data from processed JSON files.
+        Accepts an optional async progress_callback(current_file_idx, total_files, message).
+        """
         
         # Load and process files
         results = []
-        for file_path in json_files:
+        total_files = len(json_files)
+        
+        for idx, file_path in enumerate(json_files, start=1):
             try:
+                # report starting this file
+                if progress_callback:
+                    try:
+                        await progress_callback(idx - 1, total_files, f"Starting file {idx}/{total_files}: {os.path.basename(file_path)}")
+                    except Exception as e:
+                        print(f"Progress callback (start) failed: {e}")
+                
                 result = self._process_single_file(file_path)
                 if result:
                     results.append(result)
+                    if progress_callback:
+                        try:
+                            await progress_callback(idx, total_files, f"Completed file {idx}/{total_files}: {os.path.basename(file_path)}")
+                        except Exception as e:
+                            print(f"Progress callback (complete) failed: {e}")
+                else:
+                    print(f"⚠️ No data extracted from file {file_path}")
+                    if progress_callback:
+                        try:
+                            await progress_callback(idx, total_files, f"No data extracted from file {idx}/{total_files}")
+                        except Exception as e:
+                            print(f"Progress callback (nodata) failed: {e}")
+                    
             except Exception as e:
                 print(f"❌ Error processing file {file_path}: {e}")
+                # continue with next file but notify progress
+                if progress_callback:
+                    try:
+                        await progress_callback(idx, total_files, f"Error processing file {idx}/{total_files}: {e}")
+                    except Exception as e2:
+                        print(f"Progress callback (error) failed: {e2}")
+                continue
         
         if not results:
             raise Exception("No data extracted successfully")
+        
+        # notify merging
+        if progress_callback:
+            try:
+                await progress_callback(total_files, total_files, "Merging extracted data and calculating CAMEL ratios")
+            except Exception as e:
+                print(f"Progress callback (merge) failed: {e}")
         
         # Merge data
         merged_data = self._merge_extracted_data(results)

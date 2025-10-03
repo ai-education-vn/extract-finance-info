@@ -1,0 +1,10 @@
+{
+  "status": "completed",
+  "progress_data": {
+    "current_step": "CAMEL extraction completed",
+    "progress_percentage": 100,
+    "processing_time": 124.35458389999985,
+    "camel_ratios_count": 6
+  },
+  "updated_at": "2025-10-03T08:23:12.077029"
+}

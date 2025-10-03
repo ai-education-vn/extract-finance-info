@@ -6,6 +6,7 @@ from google.cloud import documentai
 from google.api_core.client_options import ClientOptions
 from google.protobuf.json_format import MessageToDict
 from ...core.config import settings
+import asyncio
 
 class GoogleDocumentAIService:
     def __init__(self):
@@ -25,7 +26,7 @@ class GoogleDocumentAIService:
         pages_to_process: Optional[List[int]] = None,
         mime_type: str = "application/pdf"
     ) -> dict:
-        """Process specific pages of a document"""
+        """Process specific pages of a document (uses run_in_executor for blocking client.call)"""
         
         # Read file
         with open(file_path, "rb") as f:
@@ -49,12 +50,13 @@ class GoogleDocumentAIService:
             process_options=process_options,
         )
         
-        # Process document
         start_time = time.perf_counter()
-        result = self.client.process_document(request=request)
+        loop = asyncio.get_running_loop()
+        # run blocking client call in threadpool
+        result = await loop.run_in_executor(None, lambda: self.client.process_document(request=request))
         processing_time = time.perf_counter() - start_time
         
-        # Convert to dict
+        # Convert to dict (non-blocking)
         try:
             doc_dict = MessageToDict(result.document)
         except Exception:
@@ -63,42 +65,69 @@ class GoogleDocumentAIService:
         doc_dict["processing_time"] = processing_time
         
         return doc_dict
-    
+
     async def process_document_in_chunks(
         self,
+        document_id: str,
         file_path: str,
         total_pages: int,
-        chunk_size: int = None
+        chunk_size: int = None,
+        progress_callback = None
     ) -> List[str]:
-        """Process document in chunks and return list of output file paths"""
-        
         if chunk_size is None:
             chunk_size = settings.MAX_PAGES_PER_REQUEST
         
         output_files = []
-        document_id = os.path.splitext(os.path.basename(file_path))[0]
+        output_dir = os.path.join(settings.PROCESSED_DIR, document_id)
+        os.makedirs(output_dir, exist_ok=True)
         
-        for start_page in range(1, total_pages + 1, chunk_size):
+        total_chunks = (total_pages + chunk_size - 1) // chunk_size
+        
+        for chunk_index, start_page in enumerate(range(1, total_pages + 1, chunk_size), 1):
             end_page = min(start_page + chunk_size - 1, total_pages)
             pages = list(range(start_page, end_page + 1))
             
-            # Process chunk
-            result = await self.process_document_pages(
-                file_path=file_path,
-                pages_to_process=pages
-            )
+            if progress_callback:
+                progress_data = {
+                    "current_step": f"Processing pages {start_page}-{end_page}",
+                    "progress_percentage": int((chunk_index / total_chunks) * 100),
+                    "processed_pages": end_page,
+                    "total_pages": total_pages,
+                    "chunk": chunk_index,
+                    "total_chunks": total_chunks
+                }
+                await progress_callback(progress_data)
             
-            # Save result
-            output_filename = f"extracted_document_{start_page:03d}-{end_page:03d}.json"
-            output_path = os.path.join(settings.PROCESSED_DIR, document_id, output_filename)
-            
-            os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            
-            with open(output_path, 'w', encoding='utf-8') as f:
-                json.dump(result, f, indent=2, ensure_ascii=False)
-            
-            output_files.append(output_path)
-            
-            print(f"✅ Processed pages {start_page}-{end_page} -> {output_filename}")
+            try:
+                # Process chunk (process_document_pages uses run_in_executor internally)
+                result = await self.process_document_pages(
+                    file_path=file_path,
+                    pages_to_process=pages
+                )
+                
+                output_filename = f"extracted_document_{start_page:03d}-{end_page:03d}.json"
+                output_path = os.path.join(output_dir, output_filename)
+                
+                with open(output_path, 'w', encoding='utf-8') as f:
+                    json.dump(result, f, indent=2, ensure_ascii=False)
+                
+                output_files.append(output_path)
+                print(f"✅ Processed pages {start_page}-{end_page} -> {output_filename}")
+                
+                # async friendly delay
+                if chunk_index < total_chunks:
+                    await asyncio.sleep(settings.API_DELAY)
+                    
+            except Exception as e:
+                print(f"❌ Error processing pages {start_page}-{end_page}: {e}")
+                continue
+        
+        if not output_files:
+            raise Exception("No pages were processed successfully")
         
         return output_files
+    
+    async def _rate_limit_delay(self):
+        """Add delay between API calls to respect rate limits"""
+        import asyncio
+        await asyncio.sleep(settings.API_DELAY)

@@ -1,21 +1,35 @@
 import json
 import os
-from typing import Optional, List
+from typing import Optional
 from datetime import datetime
 from ...domain.repositories.document_repository import DocumentRepository
 from ...domain.entities.document import Document, DocumentStatus
 from ...domain.entities.extraction_result import ExtractionResult
 from ...core.config import settings
+from ..websocket.connection_manager import manager
 
 class FileDocumentRepository(DocumentRepository):
     def __init__(self):
-        self.documents_file = os.path.join(settings.PROCESSED_DIR, "documents.json")
-        self.results_file = os.path.join(settings.PROCESSED_DIR, "extraction_results.json")
+        # remove global index files - only per-document storage
         os.makedirs(settings.PROCESSED_DIR, exist_ok=True)
-        
+    
+    def _get_document_dir(self, document_id: str) -> str:
+        return os.path.join(settings.PROCESSED_DIR, document_id)
+    
+    def _get_document_file(self, document_id: str) -> str:
+        return os.path.join(self._get_document_dir(document_id), "document.json")
+    
+    def _get_progress_file(self, document_id: str) -> str:
+        return os.path.join(self._get_document_dir(document_id), "progress.json")
+    
+    def _get_result_file(self, document_id: str) -> str:
+        return os.path.join(self._get_document_dir(document_id), "extraction_result.json")
+    
     async def save(self, document: Document) -> Document:
-        documents = self._load_documents()
-        documents[document.id] = {
+        """Save per-document file only (single source of truth)."""
+        document_dir = self._get_document_dir(document.id)
+        os.makedirs(document_dir, exist_ok=True)
+        data = {
             "id": document.id,
             "filename": document.filename,
             "file_path": document.file_path,
@@ -28,15 +42,16 @@ class FileDocumentRepository(DocumentRepository):
             "processed_files": document.processed_files,
             "error_message": document.error_message
         }
-        self._save_documents(documents)
+        with open(self._get_document_file(document.id), "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
         return document
     
     async def get_by_id(self, document_id: str) -> Optional[Document]:
-        documents = self._load_documents()
-        data = documents.get(document_id)
-        if not data:
+        doc_file = self._get_document_file(document_id)
+        if not os.path.exists(doc_file):
             return None
-            
+        with open(doc_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
         return Document(
             id=data["id"],
             filename=data["filename"],
@@ -51,16 +66,30 @@ class FileDocumentRepository(DocumentRepository):
             error_message=data.get("error_message")
         )
     
-    async def update_status(self, document_id: str, status: str) -> None:
-        documents = self._load_documents()
-        if document_id in documents:
-            documents[document_id]["status"] = status
-            documents[document_id]["updated_at"] = datetime.utcnow().isoformat()
-            self._save_documents(documents)
+    async def update_status(self, document_id: str, status: str, progress_data: dict = None) -> None:
+        doc_file = self._get_document_file(document_id)
+        if not os.path.exists(doc_file):
+            # nothing to update
+            return
+        with open(doc_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        data["status"] = status
+        data["updated_at"] = datetime.utcnow().isoformat()
+        # if progress_data present, store under progress.json (keeps document.json lean)
+        with open(doc_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        if progress_data:
+            await self._save_progress(document_id, status, progress_data)
+        # push websocket update (best-effort)
+        try:
+            await manager.send_progress_update(document_id, status, progress_data)
+        except Exception as e:
+            print(f"WebSocket update failed: {e}")
     
     async def save_extraction_result(self, result: ExtractionResult) -> ExtractionResult:
-        results = self._load_results()
-        results[result.document_id] = {
+        document_dir = self._get_document_dir(result.document_id)
+        os.makedirs(document_dir, exist_ok=True)
+        result_data = {
             "document_id": result.document_id,
             "extracted_data": result.extracted_data,
             "camel_ratios": result.camel_ratios,
@@ -68,40 +97,39 @@ class FileDocumentRepository(DocumentRepository):
             "processing_time": result.processing_time,
             "created_at": result.created_at.isoformat()
         }
-        self._save_results(results)
+        with open(self._get_result_file(result.document_id), "w", encoding="utf-8") as f:
+            json.dump(result_data, f, indent=2, ensure_ascii=False)
         return result
     
     async def get_extraction_result(self, document_id: str) -> Optional[ExtractionResult]:
-        results = self._load_results()
-        data = results.get(document_id)
-        if not data:
+        result_file = self._get_result_file(document_id)
+        if not os.path.exists(result_file):
             return None
-            
+        with open(result_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
         return ExtractionResult(
             document_id=data["document_id"],
             extracted_data=data["extracted_data"],
-            camel_ratios=data["camel_ratios"],
-            metadata=data["metadata"],
-            processing_time=data["processing_time"],
+            camel_ratios=data.get("camel_ratios", {}),
+            metadata=data.get("metadata", {}),
+            processing_time=data.get("processing_time", 0.0),
             created_at=datetime.fromisoformat(data["created_at"])
         )
     
-    def _load_documents(self) -> dict:
-        if os.path.exists(self.documents_file):
-            with open(self.documents_file, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        return {}
+    async def _save_progress(self, document_id: str, status: str, progress_data: dict):
+        progress_file = self._get_progress_file(document_id)
+        os.makedirs(os.path.dirname(progress_file), exist_ok=True)
+        payload = {
+            "status": status,
+            "progress_data": progress_data,
+            "updated_at": datetime.utcnow().isoformat()
+        }
+        with open(progress_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
     
-    def _save_documents(self, documents: dict) -> None:
-        with open(self.documents_file, 'w', encoding='utf-8') as f:
-            json.dump(documents, f, indent=2, ensure_ascii=False)
-    
-    def _load_results(self) -> dict:
-        if os.path.exists(self.results_file):
-            with open(self.results_file, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        return {}
-    
-    def _save_results(self, results: dict) -> None:
-        with open(self.results_file, 'w', encoding='utf-8') as f:
-            json.dump(results, f, indent=2, ensure_ascii=False)
+    async def get_progress(self, document_id: str) -> Optional[dict]:
+        progress_file = self._get_progress_file(document_id)
+        if not os.path.exists(progress_file):
+            return None
+        with open(progress_file, "r", encoding="utf-8") as f:
+            return json.load(f)

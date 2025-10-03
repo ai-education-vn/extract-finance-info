@@ -13,7 +13,7 @@ class DocumentRepository(ABC):
         pass
     
     @abstractmethod
-    async def update_status(self, document_id: str, status: str) -> None:
+    async def update_status(self, document_id: str, status: str, progress_data: dict = None) -> None:
         pass
     
     @abstractmethod
@@ -22,4 +22,8 @@ class DocumentRepository(ABC):
     
     @abstractmethod
     async def get_extraction_result(self, document_id: str) -> Optional[ExtractionResult]:
+        pass
+    
+    @abstractmethod
+    async def get_progress(self, document_id: str) -> Optional[dict]:
         pass

@@ -21,19 +21,51 @@ class ProcessDocumentUseCase:
             raise ValueError(f"Document {document_id} is not in uploaded status")
         
         try:
-            # Update status to processing
-            await self.repository.update_status(document_id, DocumentStatus.PROCESSING.value)
-            
-            # Process document in chunks
-            processed_files = await self.document_ai_service.process_document_in_chunks(
-                file_path=document.file_path,
-                total_pages=document.total_pages
+            # Update status to processing with initial progress
+            await self.repository.update_status(
+                document_id, 
+                DocumentStatus.PROCESSING.value,
+                {
+                    "current_step": "Starting document processing",
+                    "progress_percentage": 0,
+                    "processed_pages": 0,
+                    "total_pages": document.total_pages
+                }
             )
             
-            # Update document with processed files
+            # Create progress callback
+            async def progress_callback(progress_data: dict):
+                await self.repository.update_status(
+                    document_id,
+                    DocumentStatus.PROCESSING.value,
+                    progress_data
+                )
+            
+            # ✅ Pass document_id to ensure consistent folder structure
+            processed_files = await self.document_ai_service.process_document_in_chunks(
+                document_id=document_id,  # ✅ Add this parameter
+                file_path=document.file_path,
+                total_pages=document.total_pages,
+                progress_callback=progress_callback
+            )
+            
+            # Update document with processed files and completed status
             document.processed_files = processed_files
             document.status = DocumentStatus.PROCESSED
             await self.repository.save(document)
+            
+            # Final progress update
+            await self.repository.update_status(
+                document_id,
+                DocumentStatus.PROCESSED.value,
+                {
+                    "current_step": "Document processing completed",
+                    "progress_percentage": 100,
+                    "processed_pages": document.total_pages,
+                    "total_pages": document.total_pages,
+                    "processed_files_count": len(processed_files)
+                }
+            )
             
             return processed_files
             
@@ -42,4 +74,15 @@ class ProcessDocumentUseCase:
             document.status = DocumentStatus.FAILED
             document.error_message = str(e)
             await self.repository.save(document)
+            
+            # Send failure update
+            await self.repository.update_status(
+                document_id,
+                DocumentStatus.FAILED.value,
+                {
+                    "current_step": "Processing failed",
+                    "progress_percentage": 0,
+                    "error": str(e)
+                }
+            )
             raise
