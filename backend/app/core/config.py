@@ -1,0 +1,31 @@
+from pydantic_settings import BaseSettings
+from typing import Optional
+import os
+
+class Settings(BaseSettings):
+    # API Settings
+    API_V1_STR: str = "/api/v1"
+    PROJECT_NAME: str = "Finance Document Extraction API"
+    
+    # Google Cloud Settings
+    GOOGLE_CLOUD_PROJECT_ID: str = "93901024959"
+    GOOGLE_CLOUD_LOCATION: str = "us"
+    DOCUMENT_AI_PROCESSOR_ID: str = "c2e9b976dc4e189e"
+    
+    # Gemini API
+    GEMINI_API_KEY: str
+    
+    # File Storage
+    UPLOAD_DIR: str = "uploads"
+    PROCESSED_DIR: str = "processed"
+    MAX_FILE_SIZE: int = 50 * 1024 * 1024  # 50MB
+    
+    # Processing Settings
+    MAX_PAGES_PER_REQUEST: int = 15
+    API_DELAY: float = 2.0
+    MAX_WORKERS: int = 4
+    
+    class Config:
+        env_file = ".env"
+
+settings = Settings()
