@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks, WebSocket, WebSocketDisconnect, status
-from typing import Dict, Any
+from typing import Dict, Any, List
 from ....core.dependencies import get_document_repository, get_upload_use_case, get_process_use_case, get_extract_use_case
 from ....application.use_cases.upload_document import UploadDocumentUseCase
 from ....application.use_cases.process_document import ProcessDocumentUseCase
@@ -146,13 +146,21 @@ async def get_extraction_result(
         message="Extraction completed successfully"
     )
 
-@router.websocket("/ws/{document_id}")
-async def websocket_progress(websocket: WebSocket, document_id: str):
-    """WebSocket endpoint for real-time progress updates"""
-    await manager.connect(websocket, document_id)
-    try:
-        while True:
-            # Keep connection alive
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        manager.disconnect(websocket, document_id)
+@router.get("/list", response_model=APIResponse[List[DocumentResponse]])
+async def list_documents(
+    repository: DocumentRepository = Depends(get_document_repository)
+):
+    """List uploaded documents (for sidebar / UI)"""
+    docs = await repository.get_all()
+    data = [
+        DocumentResponse(
+            id=d.id,
+            filename=d.filename,
+            status=d.status.value,
+            total_pages=d.total_pages,
+            created_at=d.created_at,
+            error_message=d.error_message
+        )
+        for d in docs
+    ]
+    return APIResponse(data=data, message="Documents fetched")

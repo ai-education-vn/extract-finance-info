@@ -1,0 +1,18 @@
+{
+  "id": "6c789c58-733d-4b19-abfb-f38d6086ad9d",
+  "filename": "BCTC+hop+nhat+Quy+1.2025.pdf",
+  "file_path": "uploads\\6c789c58-733d-4b19-abfb-f38d6086ad9d_BCTC+hop+nhat+Quy+1.2025.pdf",
+  "mime_type": "application/pdf",
+  "file_size": 5933058,
+  "status": "completed",
+  "created_at": "2025-10-04T04:44:12.557168",
+  "updated_at": "2025-10-04T04:48:27.156855",
+  "total_pages": 60,
+  "processed_files": [
+    "processed\\6c789c58-733d-4b19-abfb-f38d6086ad9d\\extracted_document_001-015.json",
+    "processed\\6c789c58-733d-4b19-abfb-f38d6086ad9d\\extracted_document_016-030.json",
+    "processed\\6c789c58-733d-4b19-abfb-f38d6086ad9d\\extracted_document_031-045.json",
+    "processed\\6c789c58-733d-4b19-abfb-f38d6086ad9d\\extracted_document_046-060.json"
+  ],
+  "error_message": null
+}

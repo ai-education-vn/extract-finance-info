@@ -20,6 +20,10 @@ import { useWebSocket } from "@/hooks/use-websocket";
 import { Document, ProgressInfo } from "@/types/document";
 import { ExtractionResult } from "@/types/camel";
 import { CamelResults } from "@/components/camel/camel-results";
+import { WS_BASE_URL } from "@/lib/constants";
+
+const buildWsUrl = (base: string, id: string) =>
+  `${base.replace(/\/+$/, "")}/${id}`;
 
 export default function Home() {
   const [file, setFile] = useState<File | null>(null);
@@ -30,7 +34,7 @@ export default function Home() {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const wsUrl = document ? `ws://localhost:8000/ws/${document.id}` : null;
+  const wsUrl = document ? buildWsUrl(WS_BASE_URL, document.id) : null;
   const { isConnected, lastMessage } = useWebSocket(wsUrl);
 
   // Handle file selection
@@ -101,6 +105,60 @@ export default function Home() {
   const lastProcessedWsRef = useRef<string | null>(null);
   const isRefreshingRef = useRef<boolean>(false);
 
+  // ensure each step triggers only once per document
+  const processTriggeredRef = useRef<Record<string, boolean>>({});
+  const extractTriggeredRef = useRef<Record<string, boolean>>({});
+  const resultsFetchedRef = useRef<Record<string, boolean>>({});
+
+  // reset per-document flags when a new document is set
+  useEffect(() => {
+    if (!document) return;
+    const id = document.id;
+    // initialize flags if not present
+    if (!processTriggeredRef.current[id])
+      processTriggeredRef.current[id] = false;
+    if (!extractTriggeredRef.current[id])
+      extractTriggeredRef.current[id] = false;
+    if (!resultsFetchedRef.current[id]) resultsFetchedRef.current[id] = false;
+  }, [document?.id]);
+
+  // auto-start processing after upload
+  useEffect(() => {
+    if (!document) return;
+    const id = document.id;
+    if (document.status === "uploaded" && !processTriggeredRef.current[id]) {
+      processTriggeredRef.current[id] = true;
+      // small delay to let UI settle / WS connect
+      setTimeout(() => {
+        void handleProcess();
+      }, 300);
+    }
+  }, [document?.status]); // run when status changes
+
+  // auto-start extraction after processing completes
+  useEffect(() => {
+    if (!document) return;
+    const id = document.id;
+    if (document.status === "processed" && !extractTriggeredRef.current[id]) {
+      extractTriggeredRef.current[id] = true;
+      setTimeout(() => {
+        void handleExtract();
+      }, 300);
+    }
+  }, [document?.status]);
+
+  // auto-fetch results when completed
+  useEffect(() => {
+    if (!document) return;
+    const id = document.id;
+    if (document.status === "completed" && !resultsFetchedRef.current[id]) {
+      resultsFetchedRef.current[id] = true;
+      setTimeout(() => {
+        void handleGetResults();
+      }, 300);
+    }
+  }, [document?.status]);
+
   useEffect(() => {
     if (!lastMessage || !document) return;
 
@@ -144,7 +202,8 @@ export default function Home() {
     const pct = parsed.progress?.progress_percentage ?? null;
     const wsStatus = parsed.status ?? null;
     const isFinal =
-      pct === 100 || ["processed", "completed", "failed"].includes(wsStatus as string);
+      pct === 100 ||
+      ["processed", "completed", "failed"].includes(wsStatus as string);
 
     if (isFinal && !isRefreshingRef.current) {
       isRefreshingRef.current = true;
@@ -175,22 +234,37 @@ export default function Home() {
     }
   }, [lastMessage]); // depend only on incoming WS message
 
+  // map status -> tailwind classes for buttons
+  const statusButtonClasses: Record<string, string> = {
+    uploaded: "bg-gray-600 hover:bg-gray-700 text-white",
+    processing: "bg-blue-600 hover:bg-blue-700 text-white",
+    processed: "bg-amber-600 hover:bg-amber-700 text-white",
+    extracting: "bg-indigo-600 hover:bg-indigo-700 text-white",
+    completed: "bg-emerald-600 hover:bg-emerald-700 text-white",
+    failed: "bg-red-600 hover:bg-red-700 text-white",
+  };
+
+  const btnClass = (extra = "") =>
+    `${statusButtonClasses[document?.status || ""] || ""} ${extra}`.trim();
+
+  // map status -> tailwind classes for small badge
+  const statusBadgeClasses: Record<string, string> = {
+    uploaded: "bg-gray-100 text-gray-800",
+    processing: "bg-blue-100 text-blue-800",
+    processed: "bg-amber-100 text-amber-800",
+    extracting: "bg-indigo-100 text-indigo-800",
+    completed: "bg-emerald-100 text-emerald-800",
+    failed: "bg-red-100 text-red-800",
+  };
+
   const getStatusBadge = (status: string) => {
-    const variants: Record<
-      string,
-      "default" | "secondary" | "destructive" | "outline"
-    > = {
-      uploaded: "outline",
-      processing: "default",
-      processed: "secondary",
-      extracting: "default",
-      completed: "secondary",
-      failed: "destructive",
-    };
+    const cls = statusBadgeClasses[status] ?? "bg-gray-100 text-gray-800";
     return (
-      <Badge variant={variants[status] || "outline"}>
+      <span
+        className={`inline-block px-2 py-1 rounded-full text-xs font-semibold ${cls}`}
+      >
         {status.toUpperCase()}
-      </Badge>
+      </span>
     );
   };
 
@@ -287,13 +361,27 @@ export default function Home() {
             {/* Action Buttons */}
             <div className="flex gap-2">
               {document.status === "uploaded" && (
-                <Button onClick={handleProcess}>Start Processing</Button>
+                <Button
+                  onClick={handleProcess}
+                  className={btnClass("min-w-[120px]")}
+                >
+                  Start Processing
+                </Button>
               )}
               {document.status === "processed" && (
-                <Button onClick={handleExtract}>Extract CAMELS Data</Button>
+                <Button
+                  onClick={handleExtract}
+                  className={btnClass("min-w-[120px]")}
+                >
+                  Extract CAMELS Data
+                </Button>
               )}
               {document.status === "completed" && (
-                <Button onClick={handleGetResults} variant="outline">
+                <Button
+                  onClick={handleGetResults}
+                  variant="outline"
+                  className={btnClass("min-w-[120px]")}
+                >
                   View Results
                 </Button>
               )}
