@@ -40,30 +40,28 @@ services:
       - ./backend:/app:ro
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://10.176.175.156:8000/health || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
 
   frontend:
+    container_name: camels-frontend
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: camels-frontend
+      args:
+        NEXT_PUBLIC_API_URL: "http://10.176.175.156:8000"
+        NEXT_PUBLIC_WS_URL: "ws://10.176.175.156:8000/ws"
     ports:
       - "3000:3000"
     environment:
       NODE_ENV: "production"
-      NEXT_PUBLIC_API_URL: "http://localhost:8000"
-      NEXT_PUBLIC_WS_URL: "ws://localhost:8000/ws"
     depends_on:
-      backend:
-        condition: service_healthy
-    # volumes:
-    #   - ./frontend:/app:ro
+      - backend
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:3000 || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://10.176.175.156:3000 || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
