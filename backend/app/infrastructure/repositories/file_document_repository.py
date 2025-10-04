@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from ...domain.repositories.document_repository import DocumentRepository
 from ...domain.entities.document import Document, DocumentStatus
@@ -133,3 +133,40 @@ class FileDocumentRepository(DocumentRepository):
             return None
         with open(progress_file, "r", encoding="utf-8") as f:
             return json.load(f)
+    
+    async def get_all(self) -> List[Document]:
+        docs: List[Document] = []
+        try:
+            # iterate directories under PROCESSED_DIR
+            for entry in os.listdir(settings.PROCESSED_DIR):
+                doc_dir = os.path.join(settings.PROCESSED_DIR, entry)
+                if not os.path.isdir(doc_dir):
+                    continue
+                doc_file = os.path.join(doc_dir, "document.json")
+                if not os.path.exists(doc_file):
+                    continue
+                try:
+                    with open(doc_file, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    docs.append(
+                        Document(
+                            id=data["id"],
+                            filename=data.get("filename", ""),
+                            file_path=data.get("file_path", ""),
+                            mime_type=data.get("mime_type", "application/pdf"),
+                            file_size=data.get("file_size", 0),
+                            status=DocumentStatus(data.get("status", DocumentStatus.UPLOADED.value)),
+                            created_at=datetime.fromisoformat(data.get("created_at")),
+                            updated_at=datetime.fromisoformat(data.get("updated_at")),
+                            total_pages=data.get("total_pages"),
+                            processed_files=data.get("processed_files"),
+                            error_message=data.get("error_message")
+                        )
+                    )
+                except Exception as e:
+                    print(f"Skipping invalid document file {doc_file}: {e}")
+                    continue
+        except FileNotFoundError:
+            # PROCESSED_DIR may not exist yet
+            return []
+        return docs

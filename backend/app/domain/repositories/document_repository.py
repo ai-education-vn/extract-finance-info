@@ -27,3 +27,7 @@ class DocumentRepository(ABC):
     @abstractmethod
     async def get_progress(self, document_id: str) -> Optional[dict]:
         pass
+
+    @abstractmethod
+    async def get_all(self) -> List[Document]:
+        pass

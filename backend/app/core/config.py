@@ -8,9 +8,9 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "Finance Document Extraction API"
     
     # Google Cloud Settings
-    GOOGLE_CLOUD_PROJECT_ID: str = "93901024959"
-    GOOGLE_CLOUD_LOCATION: str = "us"
-    DOCUMENT_AI_PROCESSOR_ID: str = "c2e9b976dc4e189e"
+    GOOGLE_CLOUD_PROJECT_ID: str 
+    GOOGLE_CLOUD_LOCATION: str 
+    DOCUMENT_AI_PROCESSOR_ID: str
     
     # Gemini API
     GEMINI_API_KEY: str
