@@ -69,6 +69,14 @@ export class ApiClient {
 
         return response.json();
     }
+
+    async listDocuments(): Promise<APIResponse<Document[]>> {
+        const response = await fetch(`${this.baseUrl}/api/v1/documents/list`);
+        if (!response.ok) {
+            throw new Error(`Failed to list documents: ${response.statusText}`);
+        }
+        return response.json();
+    }
 }
 
 export const apiClient = new ApiClient();

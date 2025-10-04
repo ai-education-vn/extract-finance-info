@@ -21,6 +21,7 @@ import { Document, ProgressInfo } from "@/types/document";
 import { ExtractionResult } from "@/types/camel";
 import { CamelResults } from "@/components/camel/camel-results";
 import { WS_BASE_URL } from "@/lib/constants";
+import { toast } from "sonner";
 
 const buildWsUrl = (base: string, id: string) =>
   `${base.replace(/\/+$/, "")}/${id}`;
@@ -50,14 +51,18 @@ export default function Home() {
   const handleUpload = async () => {
     if (!file) return;
 
+    const to = toast.loading("Uploading document...");
     try {
       setIsUploading(true);
       setError(null);
       const response = await apiClient.uploadDocument(file);
       setDocument(response.data);
       setProgress(response.progress || null);
+      toast.success("Upload started", { id: to });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      const msg = err instanceof Error ? err.message : "Upload failed";
+      setError(msg);
+      toast.error(msg, { id: to });
     } finally {
       setIsUploading(false);
     }
@@ -66,38 +71,45 @@ export default function Home() {
   // Start document processing
   const handleProcess = async () => {
     if (!document) return;
-
+    const to = toast.loading("Starting processing...");
     try {
       setError(null);
       await apiClient.processDocument(document.id);
-      // Processing status will be updated via WebSocket
+      toast.success("Processing started", { id: to });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Processing failed");
+      const msg = err instanceof Error ? err.message : "Processing failed";
+      setError(msg);
+      toast.error(msg, { id: to });
     }
   };
 
   // Start CAMEL extraction
   const handleExtract = async () => {
     if (!document) return;
-
+    const to = toast.loading("Starting extraction...");
     try {
       setError(null);
       await apiClient.extractCamelData(document.id);
-      // Extraction status will be updated via WebSocket
+      toast.success("Extraction started", { id: to });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Extraction failed");
+      const msg = err instanceof Error ? err.message : "Extraction failed";
+      setError(msg);
+      toast.error(msg, { id: to });
     }
   };
 
   // Get final results when completed
   const handleGetResults = async () => {
     if (!document) return;
-
+    const to = toast.loading("Fetching results...");
     try {
       const response = await apiClient.getExtractionResult(document.id);
       setExtractionResult(response.data);
+      toast.success("Results loaded", { id: to });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to get results");
+      const msg = err instanceof Error ? err.message : "Failed to get results";
+      setError(msg);
+      toast.error(msg, { id: to });
     }
   };
 
@@ -196,6 +208,8 @@ export default function Home() {
       setDocument((prev) =>
         prev ? { ...prev, status: parsed.status as Document["status"] } : prev
       );
+      // show a small toast for status change
+      toast(`${parsed.status}`.toUpperCase());
     }
 
     // When final step reported, refresh authoritative status/result once
@@ -220,6 +234,7 @@ export default function Home() {
                 document.id
               );
               setExtractionResult(resultResp.data);
+              toast.success("Extraction completed");
             } catch (err) {
               console.error("Failed to fetch extraction result:", err);
             }

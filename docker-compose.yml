@@ -1,18 +1,71 @@
-version: '3.8'
+version: "3.8"
 
 services:
   backend:
-    container_name: backend
     build:
       context: ./backend
       dockerfile: Dockerfile
+    container_name: camels-backend
     ports:
       - "8000:8000"
     environment:
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GOOGLE_APPLICATION_CREDENTIALS=/app/credentials/service-account.json
+      # core / API
+      GEMINI_API_KEY: "AIzaSyBjv0HuFL4mEPw6Rez1HNPDW4s8iY2aKh0"
+      API_V1_STR: "/api/v1"
+      PROJECT_NAME: "Finance Document Extraction API"
+
+      # Google / Document AI
+      GOOGLE_CLOUD_PROJECT_ID: "93901024959"
+      GOOGLE_CLOUD_LOCATION: "us"
+      DOCUMENT_AI_PROCESSOR_ID: "c2e9b976dc4e189e"
+      GOOGLE_APPLICATION_CREDENTIALS: "/app/credentials/application_default_credentials.json"
+
+      # File storage / limits
+      UPLOAD_DIR: "uploads"
+      PROCESSED_DIR: "processed"
+      MAX_FILE_SIZE: "52428800"
+
+      # Processing settings
+      MAX_PAGES_PER_REQUEST: "15"
+      API_DELAY: "2.0"
+      MAX_WORKERS: "4"
+
+      # runtime
+      PYTHONUNBUFFERED: "1"
+
     volumes:
-      - ./uploads:/app/uploads
-      - ./processed:/app/processed
-      - ./credentials:/app/credentials
+      - ./backend/uploads:/app/uploads
+      - ./backend/processed:/app/processed
+      - ./backend/credentials:/app/credentials
+      - ./backend:/app:ro
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: camels-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: "production"
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+      NEXT_PUBLIC_WS_URL: "ws://localhost:8000/ws"
+    depends_on:
+      backend:
+        condition: service_healthy
+    # volumes:
+    #   - ./frontend:/app:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+# Optional: network (default is fine)
