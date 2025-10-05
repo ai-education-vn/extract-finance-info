@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks, WebSocket, WebSocketDisconnect, status
 from typing import Dict, Any, List
+from ....domain.entities.document import Document, DocumentStatus
 from ....core.dependencies import get_document_repository, get_upload_use_case, get_process_use_case, get_extract_use_case
 from ....application.use_cases.upload_document import UploadDocumentUseCase
 from ....application.use_cases.process_document import ProcessDocumentUseCase
@@ -8,17 +9,28 @@ from ....domain.repositories.document_repository import DocumentRepository
 from ...schemas.document import DocumentResponse, ExtractionResponse
 from ...schemas.response import APIResponse, ProcessingStatus, ProgressInfo, ErrorResponse
 from ....infrastructure.websocket.connection_manager import manager
+from datetime import datetime, timedelta
 
 router = APIRouter()
 
 @router.post("/upload", response_model=APIResponse[DocumentResponse], status_code=status.HTTP_201_CREATED)
 async def upload_document(
     file: UploadFile = File(...),
-    upload_use_case: UploadDocumentUseCase = Depends(get_upload_use_case)
+    upload_use_case: UploadDocumentUseCase = Depends(get_upload_use_case),
+    repository: DocumentRepository = Depends(get_document_repository)
 ):
     """Upload a PDF document for processing"""
     try:
         document, total_pages = await upload_use_case.execute(file)
+        
+        # Check if this is an existing document (has extraction result)
+        existing_result = await repository.get_extraction_result(document.id)
+        message = "Document uploaded successfully"
+        
+        if existing_result:
+            message = "Document already exists with completed analysis"
+        elif document.status != DocumentStatus.UPLOADED:
+            message = "Document already exists, returning existing document"
         
         return APIResponse(
             data=DocumentResponse(
@@ -26,9 +38,10 @@ async def upload_document(
                 filename=document.filename,
                 status=document.status.value,
                 total_pages=total_pages,
-                created_at=document.created_at
+                created_at=document.created_at,
+                md5=document.md5
             ),
-            message="Document uploaded successfully"
+            message=message
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -120,7 +133,8 @@ async def get_document_status(
             status=document.status.value,
             total_pages=document.total_pages,
             created_at=document.created_at,
-            error_message=document.error_message
+            error_message=document.error_message,
+            md5=document.md5  # Thêm md5
         ),
         progress=progress
     )
@@ -151,16 +165,18 @@ async def list_documents(
     repository: DocumentRepository = Depends(get_document_repository)
 ):
     """List uploaded documents (for sidebar / UI)"""
-    docs = await repository.get_all()
-    data = [
-        DocumentResponse(
-            id=d.id,
-            filename=d.filename,
-            status=d.status.value,
-            total_pages=d.total_pages,
-            created_at=d.created_at,
-            error_message=d.error_message
-        )
-        for d in docs
-    ]
-    return APIResponse(data=data, message="Documents fetched")
+    documents = await repository.get_all()
+    return APIResponse(
+        data=[
+            DocumentResponse(
+                id=doc.id,
+                filename=doc.filename,
+                status=doc.status.value,
+                total_pages=doc.total_pages,
+                created_at=doc.created_at,
+                error_message=doc.error_message,
+                md5=doc.md5  # Thêm md5
+            )
+            for doc in documents
+        ]
+    )
