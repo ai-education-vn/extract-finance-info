@@ -210,10 +210,10 @@ export function CamelResults({ result }: CamelResultsProps) {
                     </p>
                     {variant === "secondary" ? (
                       <Badge className="bg-emerald-600 text-white">Tốt</Badge>
+                    ) : variant === "default" ? (
+                      <Badge className="bg-yellow-400 text-white">Cảnh báo</Badge>
                     ) : (
-                      <Badge variant={variant}>
-                        {variant === "default" ? "Cảnh báo" : "Kém"}
-                      </Badge>
+                      <Badge variant={variant}>Kém</Badge>
                     )}
                   </div>
                 </CardContent>
