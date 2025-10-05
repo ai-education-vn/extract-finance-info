@@ -1,5 +1,5 @@
 {
-  "document_id": "ee3677c3-e911-4dde-8936-ddab04d2a948",
+  "document_id": "27939471-51cc-4506-a944-9afb63ce871b",
   "extracted_data": {
     "metadata": {
       "merged_files": [
@@ -8,7 +8,7 @@
         "extracted_document_031-045.json",
         "extracted_document_046-060.json"
       ],
-      "merge_date": "2025-10-04T11:55:03.877105",
+      "merge_date": "2025-10-05T12:08:49.255467",
       "current_year": 2025,
       "previous_year": 2024
     },
@@ -82,10 +82,10 @@
       "extracted_document_031-045.json",
       "extracted_document_046-060.json"
     ],
-    "merge_date": "2025-10-04T11:55:03.877105",
+    "merge_date": "2025-10-05T12:08:49.255467",
     "current_year": 2025,
     "previous_year": 2024
   },
-  "processing_time": 140.40811899999972,
-  "created_at": "2025-10-04T04:55:03.877105"
+  "processing_time": 131.2826196999995,
+  "created_at": "2025-10-05T12:08:49.255467+07:00"
 }
