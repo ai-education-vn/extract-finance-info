@@ -20,6 +20,7 @@ import { useWebSocket } from "@/hooks/use-websocket";
 import { Document, ProgressInfo } from "@/types/document";
 import { ExtractionResult } from "@/types/camel";
 import { CamelResults } from "@/components/camel/camel-results";
+import { ProcessingIndicator } from "@/components/ui/processing-indicator";
 import { WS_BASE_URL } from "@/lib/constants";
 import { toast } from "sonner";
 
@@ -50,17 +51,38 @@ export default function Home() {
   // Upload document
   const handleUpload = async () => {
     if (!file) return;
-
-    const to = toast.loading("Uploading document...");
+    const to = toast.loading("Đang tải tài liệu...");
     try {
       setIsUploading(true);
       setError(null);
       const response = await apiClient.uploadDocument(file);
       setDocument(response.data);
       setProgress(response.progress || null);
-      toast.success("Upload started", { id: to });
+
+      // Check if file already exists and has completed analysis
+      if (response.message?.includes("completed analysis")) {
+        toast.success("File đã tồn tại với kết quả phân tích hoàn chỉnh", {
+          id: to,
+        });
+
+        // Auto-load existing results
+        try {
+          const resultResp = await apiClient.getExtractionResult(
+            response.data.id
+          );
+          setExtractionResult(resultResp.data);
+          toast.success("Đã tải kết quả có sẵn");
+        } catch (err) {
+          console.error("Failed to load existing results:", err);
+          toast.warning("File đã tồn tại nhưng không thể tải kết quả cũ");
+        }
+      } else if (response.message?.includes("already exists")) {
+        toast.success("File đã tồn tại trong hệ thống", { id: to });
+      } else {
+        toast.success("Tài liệu đã được tải lên", { id: to });
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Upload failed";
+      const msg = err instanceof Error ? err.message : "Tải lên thất bại";
       setError(msg);
       toast.error(msg, { id: to });
     } finally {
@@ -71,13 +93,13 @@ export default function Home() {
   // Start document processing
   const handleProcess = async () => {
     if (!document) return;
-    const to = toast.loading("Starting processing...");
+    const to = toast.loading("Bắt đầu xử lý...");
     try {
       setError(null);
       await apiClient.processDocument(document.id);
-      toast.success("Processing started", { id: to });
+      toast.success("Đã bắt đầu xử lý", { id: to });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Processing failed";
+      const msg = err instanceof Error ? err.message : "Xử lý thất bại";
       setError(msg);
       toast.error(msg, { id: to });
     }
@@ -86,13 +108,13 @@ export default function Home() {
   // Start CAMEL extraction
   const handleExtract = async () => {
     if (!document) return;
-    const to = toast.loading("Starting extraction...");
+    const to = toast.loading("Bắt đầu trích xuất...");
     try {
       setError(null);
       await apiClient.extractCamelData(document.id);
-      toast.success("Extraction started", { id: to });
+      toast.success("Đã bắt đầu trích xuất", { id: to });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Extraction failed";
+      const msg = err instanceof Error ? err.message : "Trích xuất thất bại";
       setError(msg);
       toast.error(msg, { id: to });
     }
@@ -101,13 +123,13 @@ export default function Home() {
   // Get final results when completed
   const handleGetResults = async () => {
     if (!document) return;
-    const to = toast.loading("Fetching results...");
+    const to = toast.loading("Đang tải kết quả...");
     try {
       const response = await apiClient.getExtractionResult(document.id);
       setExtractionResult(response.data);
-      toast.success("Results loaded", { id: to });
+      toast.success("Kết quả đã được tải", { id: to });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to get results";
+      const msg = err instanceof Error ? err.message : "Không thể tải kết quả";
       setError(msg);
       toast.error(msg, { id: to });
     }
@@ -138,6 +160,12 @@ export default function Home() {
   useEffect(() => {
     if (!document) return;
     const id = document.id;
+
+    // Skip auto-processing if we already have results
+    if (extractionResult && extractionResult.document_id === id) {
+      return;
+    }
+
     if (document.status === "uploaded" && !processTriggeredRef.current[id]) {
       processTriggeredRef.current[id] = true;
       // small delay to let UI settle / WS connect
@@ -145,7 +173,7 @@ export default function Home() {
         void handleProcess();
       }, 300);
     }
-  }, [document?.status]); // run when status changes
+  }, [document?.status, extractionResult]); // run when status changes
 
   // auto-start extraction after processing completes
   useEffect(() => {
@@ -190,10 +218,14 @@ export default function Home() {
       return;
     }
 
-    // identify message uniquely (prefer timestamp, fallback to document_id or raw message)
+    // Debug log for detailed progress step (không hiển thị cho user)
+    if (parsed.progress?.current_step) {
+      console.debug("Progress step:", parsed.progress.current_step);
+    }
+
+    // identify message uniquely
     const msgKey = parsed.timestamp ?? parsed.document_id ?? lastMessage;
     if (lastProcessedWsRef.current === msgKey) {
-      // already handled this message — skip
       return;
     }
     lastProcessedWsRef.current = msgKey;
@@ -208,8 +240,19 @@ export default function Home() {
       setDocument((prev) =>
         prev ? { ...prev, status: parsed.status as Document["status"] } : prev
       );
-      // show a small toast for status change
-      toast(`${parsed.status}`.toUpperCase());
+
+      // Vietnamese status messages
+      const statusMessages: Record<string, string> = {
+        processing: "Đang xử lý",
+        processed: "Đã xử lý xong",
+        extracting: "Đang trích xuất",
+        completed: "Hoàn thành",
+        failed: "Thất bại",
+      };
+
+      const statusMsg =
+        statusMessages[parsed.status] || parsed.status.toUpperCase();
+      toast(statusMsg);
     }
 
     // When final step reported, refresh authoritative status/result once
@@ -221,7 +264,6 @@ export default function Home() {
 
     if (isFinal && !isRefreshingRef.current) {
       isRefreshingRef.current = true;
-      // slight delay to let backend finish writing
       setTimeout(async () => {
         try {
           const statusResp = await apiClient.getDocumentStatus(document.id);
@@ -234,7 +276,7 @@ export default function Home() {
                 document.id
               );
               setExtractionResult(resultResp.data);
-              toast.success("Extraction completed");
+              toast.success("Trích xuất hoàn thành");
             } catch (err) {
               console.error("Failed to fetch extraction result:", err);
             }
@@ -242,27 +284,34 @@ export default function Home() {
         } catch (err) {
           console.error("Failed to refresh status after WS update:", err);
         } finally {
-          // allow future refreshes for new messages
           isRefreshingRef.current = false;
         }
       }, 800);
     }
-  }, [lastMessage]); // depend only on incoming WS message
+  }, [lastMessage]);
 
-  // map status -> tailwind classes for buttons
-  const statusButtonClasses: Record<string, string> = {
-    uploaded: "bg-gray-600 hover:bg-gray-700 text-white",
-    processing: "bg-blue-600 hover:bg-blue-700 text-white",
-    processed: "bg-amber-600 hover:bg-amber-700 text-white",
-    extracting: "bg-indigo-600 hover:bg-indigo-700 text-white",
-    completed: "bg-emerald-600 hover:bg-emerald-700 text-white",
-    failed: "bg-red-600 hover:bg-red-700 text-white",
+  // Helper function để lấy thông điệp hiển thị dựa trên status
+  const getProcessingMessage = (status: string, step?: string) => {
+    const statusMessages: Record<string, string> = {
+      processing: "Đang xử lý tài liệu...",
+      extracting: "Đang trích xuất dữ liệu CAMEL...",
+      completed: "Hoàn thành",
+      failed: "Xử lý thất bại",
+    };
+
+    // Nếu có step và không chứa tên file cụ thể thì hiển thị
+    if (
+      step &&
+      !step.includes(".json") &&
+      !step.toLowerCase().includes("starting file")
+    ) {
+      return step;
+    }
+
+    return statusMessages[status] || "Đang xử lý...";
   };
 
-  const btnClass = (extra = "") =>
-    `${statusButtonClasses[document?.status || ""] || ""} ${extra}`.trim();
-
-  // map status -> tailwind classes for small badge
+  // map status -> tailwind classes for badges
   const statusBadgeClasses: Record<string, string> = {
     uploaded: "bg-gray-100 text-gray-800",
     processing: "bg-blue-100 text-blue-800",
@@ -274,11 +323,20 @@ export default function Home() {
 
   const getStatusBadge = (status: string) => {
     const cls = statusBadgeClasses[status] ?? "bg-gray-100 text-gray-800";
+    const labels: Record<string, string> = {
+      uploaded: "Đã tải lên",
+      processing: "Đang xử lý",
+      processed: "Đã xử lý",
+      extracting: "Đang trích xuất",
+      completed: "Hoàn thành",
+      failed: "Thất bại",
+    };
+
     return (
       <span
         className={`inline-block px-2 py-1 rounded-full text-xs font-semibold ${cls}`}
       >
-        {status.toUpperCase()}
+        {labels[status] || status.toUpperCase()}
       </span>
     );
   };
@@ -287,10 +345,10 @@ export default function Home() {
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="text-center mb-8">
         <h1 className="text-3xl font-bold mb-2">
-          CAMELS Financial Data Extraction
+          Trích xuất Dữ liệu Tài chính CAMELS
         </h1>
         <p className="text-muted-foreground">
-          Upload PDF financial documents to extract CAMELS ratios
+          Tải lên tài liệu PDF báo cáo tài chính để trích xuất chỉ số CAMELS
         </p>
       </div>
 
@@ -299,10 +357,10 @@ export default function Home() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Upload className="h-5 w-5" />
-            Upload Document
+            Tải lên Tài liệu
           </CardTitle>
           <CardDescription>
-            Select a PDF financial document for processing
+            Chọn file PDF báo cáo tài chính để xử lý
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -318,12 +376,12 @@ export default function Home() {
               disabled={!file || isUploading}
               className="min-w-[100px]"
             >
-              {isUploading ? "Uploading..." : "Upload"}
+              {isUploading ? "Đang tải..." : "Tải lên"}
             </Button>
           </div>
           {file && (
             <p className="text-sm text-muted-foreground">
-              Selected: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+              Đã chọn: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
             </p>
           )}
         </CardContent>
@@ -335,7 +393,7 @@ export default function Home() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />
-              Document Status
+              Trạng thái Tài liệu
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -346,58 +404,71 @@ export default function Home() {
 
             {document.total_pages && (
               <p className="text-sm text-muted-foreground">
-                Total pages: {document.total_pages}
+                Tổng số trang: {document.total_pages}
               </p>
             )}
 
             {/* WebSocket Connection Status */}
-            <div className="flex items-center gap-2">
+            {/* <div className="flex items-center gap-2">
               <div
                 className={`w-2 h-2 rounded-full ${
                   isConnected ? "bg-green-500" : "bg-red-500"
                 }`}
               />
               <span className="text-sm text-muted-foreground">
-                {isConnected ? "Connected" : "Disconnected"}
+                {isConnected ? "Đã kết nối" : "Mất kết nối"}
               </span>
-            </div>
+            </div> */}
 
-            {/* Progress */}
-            {progress && (
+            {/* Progress - Sử dụng ProcessingIndicator cho trạng thái processing/extracting */}
+            {(document.status === "processing" ||
+              document.status === "extracting") &&
+            progress ? (
+              <ProcessingIndicator
+                message={getProcessingMessage(
+                  document.status,
+                  progress.current_step
+                )}
+                progress={progress.progress_percentage}
+              />
+            ) : progress && progress.progress_percentage !== undefined ? (
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span>{progress.current_step}</span>
-                  <span>{progress.progress_percentage}%</span>
+                  <span>{Math.round(progress.progress_percentage)}%</span>
                 </div>
                 <Progress value={progress.progress_percentage} />
               </div>
-            )}
+            ) : null}
 
             {/* Action Buttons */}
             <div className="flex gap-2">
               {document.status === "uploaded" && (
-                <Button
-                  onClick={handleProcess}
-                  className={btnClass("min-w-[120px]")}
-                >
-                  Start Processing
+                <Button onClick={handleProcess} className="min-w-[120px]">
+                  Bắt đầu Xử lý
                 </Button>
               )}
               {document.status === "processed" && (
-                <Button
-                  onClick={handleExtract}
-                  className={btnClass("min-w-[120px]")}
-                >
-                  Extract CAMELS Data
+                <Button onClick={handleExtract} className="min-w-[120px]">
+                  Trích xuất Dữ liệu CAMELS
                 </Button>
               )}
               {document.status === "completed" && (
                 <Button
                   onClick={handleGetResults}
                   variant="outline"
-                  className={btnClass("min-w-[120px]")}
+                  className="min-w-[120px]"
                 >
-                  View Results
+                  Xem Kết quả
+                </Button>
+              )}
+              {document.status === "failed" && (
+                <Button
+                  onClick={handleProcess}
+                  variant="outline"
+                  className="min-w-[120px]"
+                >
+                  Thử lại
                 </Button>
               )}
             </div>
@@ -418,7 +489,7 @@ export default function Home() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BarChart3 className="h-5 w-5" />
-              CAMELS Analysis Results
+              Kết quả Phân tích CAMELS
             </CardTitle>
           </CardHeader>
           <CardContent>

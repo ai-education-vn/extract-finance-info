@@ -9,6 +9,7 @@ class DocumentResponse(BaseModel):
     total_pages: Optional[int] = None
     created_at: datetime
     error_message: Optional[str] = None
+    md5: Optional[str] = None  # Thêm md5
 
 class ExtractionResponse(BaseModel):
     document_id: str

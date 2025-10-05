@@ -31,3 +31,7 @@ class DocumentRepository(ABC):
     @abstractmethod
     async def get_all(self) -> List[Document]:
         pass
+    
+    @abstractmethod
+    async def get_by_md5(self, md5: str) -> Optional[Document]:
+        pass
