@@ -22,7 +22,7 @@ export default function DocumentsPage() {
         setDocs(resp.data || []);
       } catch (err) {
         console.error("Failed to load documents", err);
-        toast.error("Failed to load documents");
+        toast.error("Tải danh sách tài liệu thất bại");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -33,21 +33,44 @@ export default function DocumentsPage() {
     };
   }, []);
 
+  const formatCount = (n: number) => `${n} mục`;
+
+  const statusLabel = (status?: string) => {
+    switch (status) {
+      case "uploaded":
+        return "Đã tải lên";
+      case "processing":
+        return "Đang xử lý";
+      case "processed":
+        return "Đã xử lý";
+      case "extracting":
+        return "Đang trích xuất";
+      case "completed":
+        return "Hoàn thành";
+      case "failed":
+        return "Thất bại";
+      default:
+        return status ?? "";
+    }
+  };
+
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold">Documents</h1>
-        <div className="text-sm text-slate-500">{docs.length} item(s)</div>
+        <h1 className="text-2xl font-semibold">Tài liệu</h1>
+        <div className="text-sm text-slate-500">{formatCount(docs.length)}</div>
       </div>
 
-      {loading && <div className="mb-4 text-sm text-slate-500">Loading...</div>}
+      {loading && (
+        <div className="mb-4 text-sm text-slate-500">Đang tải...</div>
+      )}
 
       <div className="space-y-3">
         {docs.length === 0 && !loading && (
           <Card>
             <CardContent>
               <div className="text-sm text-slate-600">
-                No documents uploaded yet.
+                Chưa có tài liệu nào được tải lên.
               </div>
             </CardContent>
           </Card>
@@ -60,21 +83,20 @@ export default function DocumentsPage() {
                 <CardTitle className="flex items-center justify-between">
                   <span className="truncate">{d.filename}</span>
                   <span className="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-700">
-                    {d.status}
+                    {statusLabel(d.status)}
                   </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between">
                   <div className="text-sm text-slate-500">
-                    {d.total_pages ? `${d.total_pages} pages • ` : ""}
+                    {d.total_pages ? `Số trang: ${d.total_pages} • ` : ""}
                     {new Date(d.created_at).toLocaleString()}
                   </div>
-                  {/* optional small progress indicator if processing/extracting */}
                   {(d.status === "processing" || d.status === "extracting") && (
                     <div className="w-48">
                       <Progress value={20} />{" "}
-                      {/* placeholder: backend may provide progress on details */}
+                      {/* placeholder: backend có thể cung cấp tiến trình chi tiết */}
                     </div>
                   )}
                 </div>

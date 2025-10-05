@@ -38,12 +38,12 @@ export default function DocumentDetailPage() {
             if (!mounted) return;
             setResult(r.data || null);
           } catch (e) {
-            console.error("Failed to fetch extraction result", e);
+            console.error("Không thể tải kết quả trích xuất", e);
           }
         }
       } catch (err) {
-        console.error("Failed to load document", err);
-        toast.error("Failed to load document");
+        console.error("Tải thông tin tài liệu thất bại", err);
+        toast.error("Tải thông tin tài liệu thất bại");
       } finally {
         if (mounted) setLoading(false);
       }
@@ -55,23 +55,42 @@ export default function DocumentDetailPage() {
   }, [id]);
 
   if (!id) {
-    return <div className="p-6">Invalid document id</div>;
+    return <div className="p-6">ID tài liệu không hợp lệ</div>;
   }
+
+  const statusLabel = (status?: string) => {
+    switch (status) {
+      case "uploaded":
+        return "Đã tải lên";
+      case "processing":
+        return "Đang xử lý";
+      case "processed":
+        return "Đã xử lý";
+      case "extracting":
+        return "Đang trích xuất";
+      case "completed":
+        return "Hoàn thành";
+      case "failed":
+        return "Thất bại";
+      default:
+        return status ?? "";
+    }
+  };
 
   const handleStartProcessing = async () => {
     if (!id) return;
     setLoadingProcess(true);
-    const to = toast.loading("Starting processing...");
+    const to = toast.loading("Bắt đầu xử lý...");
     try {
       await apiClient.processDocument(id);
-      toast.success("Processing started", { id: to });
-      // refresh status
+      toast.success("Đã khởi tạo xử lý", { id: to });
+      // làm mới trạng thái
       const resp = await apiClient.getDocumentStatus(id);
       setDoc(resp.data || null);
       setProgress(resp.progress || null);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to start processing", { id: to });
+      toast.error("Khởi tạo xử lý thất bại", { id: to });
     } finally {
       setLoadingProcess(false);
     }
@@ -80,16 +99,16 @@ export default function DocumentDetailPage() {
   const handleStartExtract = async () => {
     if (!id) return;
     setLoadingExtract(true);
-    const to = toast.loading("Starting extraction...");
+    const to = toast.loading("Bắt đầu trích xuất...");
     try {
       await apiClient.extractCamelData(id);
-      toast.success("Extraction started", { id: to });
+      toast.success("Đã khởi tạo trích xuất", { id: to });
       const resp = await apiClient.getDocumentStatus(id);
       setDoc(resp.data || null);
       setProgress(resp.progress || null);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to start extraction", { id: to });
+      toast.error("Khởi tạo trích xuất thất bại", { id: to });
     } finally {
       setLoadingExtract(false);
     }
@@ -97,25 +116,27 @@ export default function DocumentDetailPage() {
 
   const handleLoadResults = async () => {
     if (!id) return;
-    const to = toast.loading("Fetching results...");
+    const to = toast.loading("Đang tải kết quả...");
     try {
       const r = await apiClient.getExtractionResult(id);
       setResult(r.data || null);
-      toast.success("Results loaded", { id: to });
+      toast.success("Đã tải kết quả", { id: to });
     } catch (err) {
       console.error(err);
-      toast.error("Failed to fetch results", { id: to });
+      toast.error("Tải kết quả thất bại", { id: to });
     }
   };
 
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">Document detail</h1>
+        <h1 className="text-2xl font-semibold">Chi tiết tài liệu</h1>
         <div className="text-sm text-slate-500">{id}</div>
       </div>
 
-      {loading && <div className="mb-4 text-sm text-slate-500">Loading...</div>}
+      {loading && (
+        <div className="mb-4 text-sm text-slate-500">Đang tải...</div>
+      )}
 
       {doc && (
         <Card className="mb-6">
@@ -123,17 +144,21 @@ export default function DocumentDetailPage() {
             <CardTitle className="flex items-center justify-between">
               <div>
                 <div className="text-lg font-medium">{doc.filename}</div>
-                <div className="text-xs text-slate-500">{doc.created_at}</div>
+                <div className="text-xs text-slate-500">
+                  {doc.created_at
+                    ? new Date(doc.created_at).toLocaleString()
+                    : ""}
+                </div>
               </div>
               <div className="text-sm px-2 py-1 rounded-full bg-slate-100 text-slate-700">
-                {doc.status}
+                {statusLabel(doc.status)}
               </div>
             </CardTitle>
           </CardHeader>
 
           <CardContent>
             {doc.total_pages && (
-              <div className="mb-2">Pages: {doc.total_pages}</div>
+              <div className="mb-2">Số trang: {doc.total_pages}</div>
             )}
 
             {progress && (
@@ -152,26 +177,28 @@ export default function DocumentDetailPage() {
                   onClick={handleStartProcessing}
                   disabled={loadingProcess}
                 >
-                  {loadingProcess ? "Starting..." : "Start Processing"}
+                  {loadingProcess ? "Đang khởi tạo..." : "Bắt đầu xử lý"}
                 </Button>
               )}
 
               {doc.status === "processed" && (
                 <Button onClick={handleStartExtract} disabled={loadingExtract}>
-                  {loadingExtract ? "Starting..." : "Extract CAMELS Data"}
+                  {loadingExtract
+                    ? "Đang khởi tạo..."
+                    : "Trích xuất dữ liệu CAMELS"}
                 </Button>
               )}
 
               {doc.status === "completed" && (
                 <Button variant="outline" onClick={handleLoadResults}>
-                  View Results
+                  Xem kết quả
                 </Button>
               )}
             </div>
 
             {doc.error_message && (
               <div className="mt-3 text-sm text-red-600">
-                Error: {doc.error_message}
+                Lỗi: {doc.error_message}
               </div>
             )}
           </CardContent>
@@ -181,7 +208,7 @@ export default function DocumentDetailPage() {
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle>Extraction Result</CardTitle>
+            <CardTitle>Kết quả trích xuất</CardTitle>
           </CardHeader>
           <CardContent>
             <CamelResults result={result} />

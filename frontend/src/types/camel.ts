@@ -6,8 +6,14 @@ export interface CamelRatios {
     LDR: number;
     CAR_Estimate: number;
 }
-
+export interface Metadata {
+    merged_files?: string[];
+    merge_date?: string;
+    current_year?: number;
+    previous_year?: number;
+}
 export interface FinancialData {
+    metadata?: Metadata;
     BCTC_COBAN: {
         tong_tai_san_current: number;
         tong_tai_san_previous: number;

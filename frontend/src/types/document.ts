@@ -5,6 +5,7 @@ export interface Document {
     total_pages?: number;
     created_at: string;
     error_message?: string;
+    md5?: string;  // Thêm md5
 }
 
 export interface ProgressInfo {
