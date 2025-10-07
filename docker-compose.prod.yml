@@ -23,7 +23,7 @@ services:
       # File storage
       UPLOAD_DIR: "uploads"
       PROCESSED_DIR: "processed"
-      MAX_FILE_SIZE: "52428800"
+      MAX_FILE_SIZE: "20971520"
 
       # Processing settings
       MAX_PAGES_PER_REQUEST: "15"

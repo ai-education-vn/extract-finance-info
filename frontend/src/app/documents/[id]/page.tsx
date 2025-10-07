@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { CamelResults } from "@/components/camel/camel-results";
+import DocumentStatusBadge from "@/components/documents/document-status";
 
 export default function DocumentDetailPage() {
   const params = useParams() as { id?: string };
@@ -150,9 +151,7 @@ export default function DocumentDetailPage() {
                     : ""}
                 </div>
               </div>
-              <div className="text-sm px-2 py-1 rounded-full bg-slate-100 text-slate-700">
-                {statusLabel(doc.status)}
-              </div>
+              <DocumentStatusBadge status={doc.status} size="xs" />
             </CardTitle>
           </CardHeader>
 

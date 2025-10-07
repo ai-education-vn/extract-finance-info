@@ -25,7 +25,7 @@ class UploadDocumentUseCase:
         
         # Validate file
         if file.size > settings.MAX_FILE_SIZE:
-            raise ValueError(f"File size exceeds limit of {settings.MAX_FILE_SIZE} bytes")
+            raise ValueError(f"File size exceeds limit of {settings.MAX_FILE_SIZE} byte (20 MB)")
         
         if not file.content_type.startswith('application/pdf'):
             raise ValueError("Only PDF files are supported")

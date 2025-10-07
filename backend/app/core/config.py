@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # File Storage
     UPLOAD_DIR: str = "uploads"
     PROCESSED_DIR: str = "processed"
-    MAX_FILE_SIZE: int = 50 * 1024 * 1024  # 50MB
+    MAX_FILE_SIZE: int = 20 * 1024 * 1024  # 20MB
     
     # Processing Settings
     MAX_PAGES_PER_REQUEST: int = 15

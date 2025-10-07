@@ -24,6 +24,9 @@ import { ProcessingIndicator } from "@/components/ui/processing-indicator";
 import { WS_BASE_URL } from "@/lib/constants";
 import { toast } from "sonner";
 
+// frontend max file size 20MB
+const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
+
 const buildWsUrl = (base: string, id: string) =>
   `${base.replace(/\/+$/, "")}/${id}`;
 
@@ -42,10 +45,20 @@ export default function Home() {
   // Handle file selection
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = event.target.files?.[0];
-    if (selectedFile) {
-      setFile(selectedFile);
-      setError(null);
+    if (!selectedFile) {
+      return;
     }
+    if (selectedFile.size > MAX_FILE_SIZE) {
+      const mb = (MAX_FILE_SIZE / 1024 / 1024).toFixed(0);
+      const msg = `Kích thước file vượt quá ${mb} MB. Vui lòng chọn file nhỏ hơn.`;
+      setError(msg);
+      toast.error(msg);
+      // clear any previously selected file input (optional)
+      setFile(null);
+      return;
+    }
+    setFile(selectedFile);
+    setError(null);
   };
 
   // Upload document
@@ -379,6 +392,10 @@ export default function Home() {
               {isUploading ? "Đang tải..." : "Tải lên"}
             </Button>
           </div>
+          {/* File limits info */}
+          <p className="text-sm text-muted-foreground">
+            Giới hạn: 20 MB. Chỉ hỗ trợ file PDF.
+          </p>
           {file && (
             <p className="text-sm text-muted-foreground">
               Đã chọn: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
