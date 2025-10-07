@@ -268,12 +268,12 @@ export default function Home() {
       toast(statusMsg);
     }
 
-    // When final step reported, refresh authoritative status/result once
+    // When final step reported (status = processed/completed/failed), refresh authoritative status/result once
     const pct = parsed.progress?.progress_percentage ?? null;
     const wsStatus = parsed.status ?? null;
-    const isFinal =
-      pct === 100 ||
-      ["processed", "completed", "failed"].includes(wsStatus as string);
+    
+    // Only consider it final when status is explicitly completed/processed/failed (not just 100%)
+    const isFinal = ["processed", "completed", "failed"].includes(wsStatus as string);
 
     if (isFinal && !isRefreshingRef.current) {
       isRefreshingRef.current = true;
@@ -358,11 +358,8 @@ export default function Home() {
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="text-center mb-8">
         <h1 className="text-3xl font-bold mb-2">
-          Trích xuất Dữ liệu Tài chính CAMELS
+          Nền tảng cung cấp tầm nhìn toàn cảnh về hiệu quả & rủi ro tài chính của ngân hàng
         </h1>
-        <p className="text-muted-foreground">
-          Tải lên tài liệu PDF báo cáo tài chính để trích xuất chỉ số CAMELS
-        </p>
       </div>
 
       {/* Upload Section */}
@@ -425,19 +422,7 @@ export default function Home() {
               </p>
             )}
 
-            {/* WebSocket Connection Status */}
-            {/* <div className="flex items-center gap-2">
-              <div
-                className={`w-2 h-2 rounded-full ${
-                  isConnected ? "bg-green-500" : "bg-red-500"
-                }`}
-              />
-              <span className="text-sm text-muted-foreground">
-                {isConnected ? "Đã kết nối" : "Mất kết nối"}
-              </span>
-            </div> */}
-
-            {/* Progress - Sử dụng ProcessingIndicator cho trạng thái processing/extracting */}
+            {/* Progress - Improved logic to prevent premature 100% display */}
             {(document.status === "processing" ||
               document.status === "extracting") &&
             progress ? (
@@ -448,7 +433,9 @@ export default function Home() {
                 )}
                 progress={progress.progress_percentage}
               />
-            ) : progress && progress.progress_percentage !== undefined ? (
+            ) : progress && 
+                progress.progress_percentage !== undefined && 
+                document.status !== "completed" ? (
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span>{progress.current_step}</span>
@@ -467,7 +454,7 @@ export default function Home() {
               )}
               {document.status === "processed" && (
                 <Button onClick={handleExtract} className="min-w-[120px]">
-                  Trích xuất Dữ liệu CAMELS
+                  Trích xuất Dữ liệu
                 </Button>
               )}
               {document.status === "completed" && (

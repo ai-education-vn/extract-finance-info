@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     PROJECT_NAME: str = "Finance Document Extraction API"
     
+    # Database Settings
+    DATABASE_URL: str
+
     # Google Cloud Settings
     GOOGLE_CLOUD_PROJECT_ID: str 
     GOOGLE_CLOUD_LOCATION: str 
