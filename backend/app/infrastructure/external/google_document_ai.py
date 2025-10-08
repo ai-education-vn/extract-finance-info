@@ -88,7 +88,7 @@ class GoogleDocumentAIService:
             
             if progress_callback:
                 progress_data = {
-                    "current_step": f"Processing pages {start_page}-{end_page}",
+                    "current_step": f"Đang xử lý trang {start_page}-{end_page}",
                     "progress_percentage": int((chunk_index / total_chunks) * 100),
                     "processed_pages": end_page,
                     "total_pages": total_pages,

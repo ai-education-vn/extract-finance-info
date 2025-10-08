@@ -378,6 +378,7 @@ export default function Home() {
             <Input
               type="file"
               accept=".pdf"
+              aria-label="Chọn file PDF"
               onChange={handleFileSelect}
               disabled={isUploading}
             />
@@ -412,7 +413,7 @@ export default function Home() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
-              <span>File: {document.filename}</span>
+              <span>Tài liệu: {document.filename}</span>
               {getStatusBadge(document.status)}
             </div>
 
