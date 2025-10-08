@@ -7,6 +7,7 @@ import { Document } from "@/types/document";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
+import DocumentStatusBadge from "@/components/documents/document-status";
 
 export default function DocumentsPage() {
   const [docs, setDocs] = useState<Document[]>([]);
@@ -76,24 +77,30 @@ export default function DocumentsPage() {
           </Card>
         )}
 
-        {docs.map((d) => (
-          <Link key={d.id} href={`/documents/${d.id}`} className="block">
+        {docs.map((doc) => (
+          <Link key={doc.id} href={`/documents/${doc.id}`} className="block">
             <Card className="hover:shadow-md transition-shadow">
               <CardHeader>
                 <CardTitle className="flex items-center justify-between">
-                  <span className="truncate">{d.filename}</span>
-                  <span className="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-700">
-                    {statusLabel(d.status)}
-                  </span>
+                  <div>
+                    <div className="text-lg font-medium">{doc.filename}</div>
+                    <div className="text-xs text-slate-500">
+                      {doc.created_at
+                        ? new Date(doc.created_at).toLocaleString()
+                        : ""}
+                    </div>
+                  </div>
+                  <DocumentStatusBadge status={doc.status} />
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between">
                   <div className="text-sm text-slate-500">
-                    {d.total_pages ? `Số trang: ${d.total_pages} • ` : ""}
-                    {new Date(d.created_at).toLocaleString()}
+                    {doc.total_pages ? `Số trang: ${doc.total_pages} • ` : ""}
+                    {new Date(doc.created_at).toLocaleString()}
                   </div>
-                  {(d.status === "processing" || d.status === "extracting") && (
+                  {(doc.status === "processing" ||
+                    doc.status === "extracting") && (
                     <div className="w-48">
                       <Progress value={20} />{" "}
                       {/* placeholder: backend có thể cung cấp tiến trình chi tiết */}

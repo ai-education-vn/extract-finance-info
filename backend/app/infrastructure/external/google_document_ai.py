@@ -26,7 +26,7 @@ class GoogleDocumentAIService:
         pages_to_process: Optional[List[int]] = None,
         mime_type: str = "application/pdf"
     ) -> dict:
-        """Process specific pages of a document (uses run_in_executor for blocking client.call)"""
+        """Process specific pages of a document"""
         
         # Read file
         with open(file_path, "rb") as f:
@@ -66,22 +66,21 @@ class GoogleDocumentAIService:
         
         return doc_dict
 
-    async def process_document_in_chunks(
+    async def process_document_and_save_to_db(
         self,
         document_id: str,
         file_path: str,
         total_pages: int,
+        repository,  # DocumentRepository
         chunk_size: int = None,
         progress_callback = None
-    ) -> List[str]:
+    ) -> bool:
+        """Process document in chunks and save OCR data directly to database"""
         if chunk_size is None:
             chunk_size = settings.MAX_PAGES_PER_REQUEST
         
-        output_files = []
-        output_dir = os.path.join(settings.PROCESSED_DIR, document_id)
-        os.makedirs(output_dir, exist_ok=True)
-        
         total_chunks = (total_pages + chunk_size - 1) // chunk_size
+        processed_chunks = 0
         
         for chunk_index, start_page in enumerate(range(1, total_pages + 1, chunk_size), 1):
             end_page = min(start_page + chunk_size - 1, total_pages)
@@ -99,20 +98,28 @@ class GoogleDocumentAIService:
                 await progress_callback(progress_data)
             
             try:
-                # Process chunk (process_document_pages uses run_in_executor internally)
+                # Process chunk
                 result = await self.process_document_pages(
                     file_path=file_path,
                     pages_to_process=pages
                 )
                 
-                output_filename = f"extracted_document_{start_page:03d}-{end_page:03d}.json"
-                output_path = os.path.join(output_dir, output_filename)
+                # Extract text and save to database
+                raw_text = result.get("text", "")
+                processing_time = result.get("processing_time", 0.0)
                 
-                with open(output_path, 'w', encoding='utf-8') as f:
-                    json.dump(result, f, indent=2, ensure_ascii=False)
+                # Save OCR data to database
+                await repository.save_ocr_data(
+                    document_id=document_id,
+                    page_start=start_page,
+                    page_end=end_page,
+                    raw_text=raw_text,
+                    structured_data=result,
+                    processing_time=processing_time
+                )
                 
-                output_files.append(output_path)
-                print(f"✅ Processed pages {start_page}-{end_page} -> {output_filename}")
+                processed_chunks += 1
+                print(f"✅ Processed and saved pages {start_page}-{end_page} to database")
                 
                 # async friendly delay
                 if chunk_index < total_chunks:
@@ -122,10 +129,10 @@ class GoogleDocumentAIService:
                 print(f"❌ Error processing pages {start_page}-{end_page}: {e}")
                 continue
         
-        if not output_files:
+        if processed_chunks == 0:
             raise Exception("No pages were processed successfully")
         
-        return output_files
+        return True
     
     async def _rate_limit_delay(self):
         """Add delay between API calls to respect rate limits"""

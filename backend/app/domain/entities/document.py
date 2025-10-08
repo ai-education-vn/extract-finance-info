@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Optional, List, Dict, Any
-import uuid
+import hashlib
 
 class DocumentStatus(Enum):
     UPLOADED = "uploaded"
@@ -14,7 +14,7 @@ class DocumentStatus(Enum):
 
 @dataclass
 class Document:
-    id: str
+    id: str  # MD5 hash
     filename: str
     file_path: str
     mime_type: str
@@ -25,13 +25,13 @@ class Document:
     total_pages: Optional[int] = None
     processed_files: Optional[List[str]] = None
     error_message: Optional[str] = None
-    md5: Optional[str] = None  # Thêm field md5
+    md5: Optional[str] = None  # Same as id, kept for backward compatibility
     
     @classmethod
-    def create(cls, filename: str, file_path: str, mime_type: str, file_size: int, md5: Optional[str] = None) -> "Document":
+    def create(cls, filename: str, file_path: str, mime_type: str, file_size: int, md5: str) -> "Document":
         now = datetime.utcnow()
         return cls(
-            id=str(uuid.uuid4()),
+            id=md5,  # Use MD5 as primary ID
             filename=filename,
             file_path=file_path,
             mime_type=mime_type,
@@ -41,3 +41,12 @@ class Document:
             updated_at=now,
             md5=md5
         )
+    
+    @classmethod
+    def calculate_md5(cls, file_path: str) -> str:
+        """Calculate MD5 hash of file"""
+        hash_md5 = hashlib.md5()
+        with open(file_path, "rb") as f:
+            for chunk in iter(lambda: f.read(4096), b""):
+                hash_md5.update(chunk)
+        return hash_md5.hexdigest()

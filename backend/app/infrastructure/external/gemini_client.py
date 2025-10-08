@@ -7,8 +7,11 @@ from google import genai
 from datetime import datetime
 from google.genai import types
 from typing import Dict, Any, List, Optional, Callable, Awaitable
+from decimal import Decimal, getcontext
 
 from ...core.config import settings
+
+getcontext().prec = 2
 
 class GeminiExtractionService:
     def __init__(self):
@@ -83,6 +86,57 @@ class GeminiExtractionService:
         
         return merged_data
     
+    async def extract_camel_data_from_db(
+        self,
+        ocr_data_list: List[dict],
+        progress_callback: Optional[Callable[[int, int, str], Awaitable[None]]] = None
+    ) -> Dict[str, Any]:
+        """Extract CAMEL data from OCR data stored in database"""
+        
+        # Process each OCR chunk
+        results = []
+        total_chunks = len(ocr_data_list)
+        
+        for idx, ocr_data in enumerate(ocr_data_list, start=1):
+            if progress_callback:
+                await progress_callback(
+                    idx, 
+                    total_chunks, 
+                    f"Processing OCR chunk {ocr_data['page_range']}"
+                )
+            
+            # Extract text from OCR structured_data (not raw_text)
+            structured_data = ocr_data.get("structured_data", {})
+            raw_text = structured_data.get("text", "") if isinstance(structured_data, dict) else ""
+            
+            if not raw_text:
+                continue
+            
+            # Process this chunk
+            result = self._process_single_ocr_chunk(raw_text, ocr_data["page_range"])
+            if result:
+                results.append(result)
+        
+        if not results:
+            raise Exception("No financial data could be extracted from OCR data")
+        
+        # notify merging
+        if progress_callback:
+            await progress_callback(
+                total_chunks, 
+                total_chunks, 
+                "Merging extracted data and calculating CAMEL ratios"
+            )
+        
+        # Merge data
+        merged_data = self._merge_extracted_data(results)
+        
+        # Calculate CAMEL ratios - sử dụng method mới với tên chuẩn
+        camel_ratios = self._calculate_camel_ratios_standard(merged_data)
+        merged_data["CAMEL_RATIOS"] = camel_ratios
+        
+        return merged_data
+    
     def _process_single_file(self, file_path: str) -> Dict[str, Any]:
         """Process a single JSON file - equivalent to process_single_file from extract_camels_v3_parallel.py"""
         
@@ -133,6 +187,56 @@ class GeminiExtractionService:
             
         except Exception as e:
             print(f"❌ Error processing file {filename}: {e}")
+            return None
+    
+    def _process_single_ocr_chunk(self, raw_text: str, page_range: str) -> Dict[str, Any]:
+        """Process a single OCR chunk - equivalent to process_single_file from extract_camels_v3_parallel.py"""
+        
+        # Preprocess text
+        data_text = self._preprocess_ocr_data(raw_text)
+        
+        # Extract years and build prompt
+        years = self._extract_years_from_data(data_text)
+        system_prompt, extraction_request, current_year, previous_year = self._build_precise_extraction_prompt(data_text, years)
+        response_schema = self._build_standardized_schema()
+        
+        try:
+            # Rate limiting
+            with self._api_lock:
+                current_time = time.time()
+                time_since_last = current_time - self._last_api_call_time
+                if time_since_last < settings.API_DELAY:
+                    time.sleep(settings.API_DELAY - time_since_last)
+                self._last_api_call_time = time.time()
+            
+            # Call Gemini API
+            response = self.client.models.generate_content(
+                model='gemini-2.5-flash',
+                contents=extraction_request,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    response_mime_type="application/json",
+                    response_schema=response_schema,
+                    temperature=0.0
+                )
+            )
+            
+            # Parse result
+            extracted_data = json.loads(response.text)
+            
+            # Add metadata
+            extracted_data["metadata"] = {
+                "current_year": current_year,
+                "previous_year": previous_year,
+                "extraction_date": datetime.now().isoformat(),
+                "source_page_range": page_range
+            }
+            
+            print(f"✅ Completed processing OCR chunk: {page_range}")
+            return extracted_data
+            
+        except Exception as e:
+            print(f"❌ Error processing OCR chunk {page_range}: {e}")
             return None
     
     def _load_and_preprocess_file(self, file_path: str):
@@ -403,58 +507,72 @@ class GeminiExtractionService:
 
         return merged
 
-    def _calculate_camel_ratios(self, data):
-        """Tính toán các chỉ số CAMEL"""
+    def _calculate_camel_ratios_standard(self, data):
+        """Tính toán các chỉ số CAMEL: KHÔNG làm tròn, dùng Decimal để giữ độ chính xác."""
         ratios = {}
         
-        bctc = data.get("BCTC_COBAN", {})
-        kqkd = data.get("KET_QUA_KD", {})
-        no_xau = data.get("NO_XAU", {})
+        bctc = data.get("BCTC_COBAN", {}) or {}
+        kqkd = data.get("KET_QUA_KD", {}) or {}
+        no_xau = data.get("NO_XAU", {}) or {}
+        thanh_khoan = data.get("THANH_KHOAN", {}) or {}
         
         try:
-            # NPL Ratio (Asset Quality) - %
-            total_npl = (no_xau.get("no_duoi_tieu_chuan_current", 0) + 
-                        no_xau.get("no_nghi_ngo_current", 0) + 
-                        no_xau.get("no_mat_von_current", 0))
-            cho_vay = bctc.get("cho_vay_kh_current", 0)
-            if cho_vay > 0:
-                ratios["NPL_Ratio"] = round((total_npl / cho_vay) * 100, 2)
+            # Convert inputs to Decimal (fallback 0)
+            def D(v):
+                try:
+                    return Decimal(v)
+                except Exception:
+                    return Decimal(0)
             
-            # Loan Loss Coverage Ratio (Asset Quality) - %
-            du_phong = abs(bctc.get("du_phong_rrtc_current", 0))
-            if total_npl > 0:
-                ratios["LLCR"] = round((du_phong / total_npl) * 100, 2)
+            total_loans = D(bctc.get('cho_vay_kh_current', 0))
+            bad_loans = D(no_xau.get('no_duoi_tieu_chuan_current', 0)) \
+                        + D(no_xau.get('no_nghi_ngo_current', 0)) \
+                        + D(no_xau.get('no_mat_von_current', 0))
+            provision = D(bctc.get('du_phong_rrtc_current', 0))
+            net_income = D(kqkd.get('ln_sau_thue_current', 0))
+            total_assets = D(bctc.get('tong_tai_san_current', 0))
+            equity = D(bctc.get('vcs_huu_current', 0))
+            deposits = D(bctc.get('tien_gui_kh_current', 0))
+
+            # 1. NPL_Ratio - tỷ lệ nợ xấu (%) — không làm tròn
+            if total_loans != 0:
+                npl = (bad_loans / total_loans) * Decimal(100)
+                ratios['NPL_Ratio'] = float(npl)  # lưu raw number, không round
             
-            # ROA (Earnings) - %
-            ln_sau_thue = kqkd.get("ln_sau_thue_current", 0)
-            avg_assets = 0
-            if bctc.get("tong_tai_san_current") or bctc.get("tong_tai_san_previous"):
-                avg_assets = (bctc.get("tong_tai_san_current", 0) + 
-                            bctc.get("tong_tai_san_previous", 0)) / 2
-            if avg_assets > 0:
-                ratios["ROA"] = round((ln_sau_thue / avg_assets) * 100, 4)
+            # 2. LLCR - Loan Loss Coverage Ratio (%) — không làm tròn
+            if total_loans != 0:
+                llcr = (abs(provision) / total_loans) * Decimal(100)
+                ratios['LLCR'] = float(llcr)
             
-            # ROE (Earnings) - %
-            avg_equity = 0
-            if bctc.get("vcs_huu_current") or bctc.get("vcs_huu_previous"):
-                avg_equity = (bctc.get("vcs_huu_current", 0) + 
-                            bctc.get("vcs_huu_previous", 0)) / 2
-            if avg_equity > 0:
-                ratios["ROE"] = round((ln_sau_thue / avg_equity) * 100, 2)
+            # 3. ROA - Return on Assets (%) — không làm tròn
+            if total_assets != 0:
+                roa = (net_income / total_assets) * Decimal(100)
+                ratios['ROA'] = float(roa)
             
-            # LDR (Liquidity) - %
-            tien_gui = bctc.get("tien_gui_kh_current", 0)
-            if tien_gui > 0:
-                ratios["LDR"] = round((cho_vay / tien_gui) * 100, 2)
+            # 4. ROE - Return on Equity (%) — không làm tròn
+            if equity != 0:
+                roe = (net_income / equity) * Decimal(100)
+                ratios['ROE'] = float(roe)
             
-            # CAR (Capital Adequacy) - ước tính
-            if cho_vay > 0 and avg_equity > 0:
-                ratios["CAR_Estimate"] = round((avg_equity / cho_vay) * 100, 2)
+            # 5. LDR - Loan to Deposit Ratio (%) — không làm tròn
+            if deposits != 0:
+                ldr = (total_loans / deposits) * Decimal(100)
+                ratios['LDR'] = float(ldr)
+            
+            # 6. CAR_Estimate - Capital Adequacy Ratio (%) — không làm tròn
+            if total_assets != 0:
+                car = (equity / total_assets) * Decimal(100)
+                ratios['CAR_Estimate'] = float(car)
                 
         except Exception as e:
-            print(f"Lỗi tính toán chỉ số CAMEL: {e}")
+            print(f"Error calculating CAMEL ratios: {e}")
         
         return ratios
+
+    # Giữ lại method cũ cho backward compatibility
+    def _calculate_camel_ratios(self, data):
+        """Legacy method - redirect to standard calculation"""
+        return self._calculate_camel_ratios_standard(data)
 
     def _validate_extracted_data(self, data):
         """Validate dữ liệu đã trích xuất"""
