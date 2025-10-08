@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     
     # Gemini API
     GEMINI_API_KEY: str
+    GOOGLE_APPLICATION_CREDENTIALS: str
+    PYTHONUNBUFFERED: int = 1
     
     # File Storage
     UPLOAD_DIR: str = "uploads"
