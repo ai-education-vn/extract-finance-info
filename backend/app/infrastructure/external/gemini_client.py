@@ -102,7 +102,7 @@ class GeminiExtractionService:
                 await progress_callback(
                     idx, 
                     total_chunks, 
-                    f"Processing OCR chunk {ocr_data['page_range']}"
+                    f"Đang xử lý {ocr_data['page_range']}"
                 )
             
             # Extract text from OCR structured_data (not raw_text)
