@@ -208,7 +208,7 @@ export default function AppSidebarLayout({
                         className="object-cover w-10 h-10"
                       />
                     </div>
-                    <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white" />
+                    {/* <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white" /> */}
                   </div>
                   <div className="group-data-[state=collapsed]:hidden">
                     <div className="text-base font-bold text-gray-800">
@@ -377,7 +377,7 @@ export default function AppSidebarLayout({
                         className="object-cover w-10 h-10"
                       />
                     </div>
-                    <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white" />
+                    {/* <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white" /> */}
                   </div>
                   <div>
                     <div className="text-base font-bold text-gray-800">
