@@ -198,8 +198,8 @@ export default function AppSidebarLayout({
             >
               <SidebarHeader className="relative flex justify-between px-3 py-4 border-b border-slate-100">
                 <div className="flex items-center gap-3 group-data-[state=collapsed]:justify-center">
-                  <div className="relative">
-                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-gradient-to-r  shadow-md border">
+                  <div className="relative group-data-[state=collapsed]:hidden">
+                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-gradient-to-br from-white to-blue-50 shadow-md border border-blue-100/60">
                       <Image
                         src="/financial-report.png"
                         alt="FinScope"
@@ -506,7 +506,7 @@ export default function AppSidebarLayout({
                   </Sheet>
 
                   <div className="flex items-center gap-2">
-                     <div className="w-10 h-10 rounded-xl overflow-hidden bg-transparent shadow-sm">
+                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-transparent shadow-sm">
                       <Image
                         src="/financial-report.png"
                         alt="FinScope"
