@@ -15,6 +15,8 @@ interface CamelResultsProps {
 
 export function CamelResults({ result, onUpdate }: CamelResultsProps) {
   const [showRecalc, setShowRecalc] = useState(false);
+  const [activeTab, setActiveTab] = useState("balance-sheet");
+
   // Format number with Vietnamese thousand separators - keep original value (already in millions)
   const formatFinancialNumber = (value: number | undefined | null) => {
     if (value == null) return "0";
@@ -439,20 +441,47 @@ export function CamelResults({ result, onUpdate }: CamelResultsProps) {
         <h3 className="text-lg font-semibold mb-4">
           Dữ liệu Tài chính Chi tiết
         </h3>
-        <Tabs defaultValue="balance-sheet">
-          {/* Dynamic tabs based on available data */}
-          <TabsList className="grid w-full grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
-            <TabsTrigger value="balance-sheet">Bảng Cân đối</TabsTrigger>
-            <TabsTrigger value="liquidity">Thanh khoản</TabsTrigger>
-            <TabsTrigger value="income">Kết quả KD</TabsTrigger>
-            <TabsTrigger value="credit-risk">Nợ xấu</TabsTrigger>
-            {hasBaselII && (
-              <>
-                <TabsTrigger value="off-balance">Ngoại bảng</TabsTrigger>
-                <TabsTrigger value="capital">Cơ cấu vốn</TabsTrigger>
-              </>
-            )}
-          </TabsList>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          {/* Mobile: Dropdown select */}
+          <div className="sm:hidden mb-4">
+            <select
+              value={activeTab}
+              onChange={(e) => setActiveTab(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+            >
+              {tabOptions.map((tab) => (
+                <option key={tab.value} value={tab.value}>
+                  {tab.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Desktop/Tablet: Horizontal scrollable tabs */}
+          <div className="hidden sm:block mb-4">
+            <div className="border-b border-border">
+              <div className="flex justify-center overflow-x-auto scrollbar-none">
+                <div className="flex space-x-8 min-w-max px-1">
+                  {tabOptions.map((tab) => (
+                    <button
+                      key={tab.value}
+                      onClick={() => setActiveTab(tab.value)}
+                      className={`
+                        whitespace-nowrap py-2 px-1 border-b-2 font-medium text-sm transition-colors
+                        ${
+                          activeTab === tab.value
+                            ? "border-primary text-primary"
+                            : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+                        }
+                      `}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
 
           <TabsContent value="balance-sheet" className="space-y-4">
             {renderDataTable(
