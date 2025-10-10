@@ -102,8 +102,9 @@ export default function DocumentDetailPage() {
     setLoadingExtract(true);
     const to = toast.loading("Bắt đầu trích xuất...");
     try {
-      await apiClient.extractCamelData(id);
-      toast.success("Đã khởi tạo trích xuất", { id: to });
+      // Sử dụng comprehensive extraction thay vì chỉ CAMEL
+      await apiClient.extractComprehensiveData(id);
+      toast.success("Đã khởi tạo trích xuất toàn diện", { id: to });
       const resp = await apiClient.getDocumentStatus(id);
       setDoc(resp.data || null);
       setProgress(resp.progress || null);
@@ -126,6 +127,12 @@ export default function DocumentDetailPage() {
       console.error(err);
       toast.error("Tải kết quả thất bại", { id: to });
     }
+  };
+
+  // Handle result update from RecalculateRatios component
+  const handleResultUpdate = (updatedResult: ExtractionResult) => {
+    setResult(updatedResult);
+    toast.success("Chỉ số đã được cập nhật thành công");
   };
 
   return (
@@ -184,7 +191,7 @@ export default function DocumentDetailPage() {
                 <Button onClick={handleStartExtract} disabled={loadingExtract}>
                   {loadingExtract
                     ? "Đang khởi tạo..."
-                    : "Trích xuất dữ liệu CAMELS"}
+                    : "Trích xuất Dữ liệu (CAMEL + Basel II)"}
                 </Button>
               )}
 
@@ -210,7 +217,8 @@ export default function DocumentDetailPage() {
             <CardTitle>Kết quả trích xuất</CardTitle>
           </CardHeader>
           <CardContent>
-            <CamelResults result={result} />
+            {/* Pass onUpdate callback to enable recalculation */}
+            <CamelResults result={result} onUpdate={handleResultUpdate} />
           </CardContent>
         </Card>
       )}

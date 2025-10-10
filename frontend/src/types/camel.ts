@@ -6,12 +6,96 @@ export interface CamelRatios {
     LDR: number;
     CAR_Estimate: number;
 }
+
+export interface BaselIIRatios {
+    CAR: number;
+    Tier1_Ratio: number;
+    Operational_Risk_Capital: number;
+}
+
 export interface Metadata {
     merged_files?: string[];
     merge_date?: string;
     current_year?: number;
     previous_year?: number;
+    analysis_types?: string[];
+    includes_camel?: boolean;
+    includes_basel_ii?: boolean;
+    data_quality_scores?: {
+        camel?: number;
+        basel_ii?: number;
+    };
+    basel_ii_ratios?: BaselIIRatios;
 }
+
+// Basel II specific data structures
+export interface OffBalanceSheetData {
+    guarantees_issued_current: number;
+    guarantees_issued_previous: number;
+    letters_of_credit_current: number;
+    letters_of_credit_previous: number;
+    other_guarantees_current: number;
+    other_guarantees_previous: number;
+    other_commitments_current: number;
+    other_commitments_previous: number;
+    fx_commitments_current: number;
+    fx_commitments_previous: number;
+    derivatives_current: number;
+    derivatives_previous: number;
+}
+
+export interface CapitalStructureData {
+    charter_capital_current: number;
+    charter_capital_previous: number;
+    share_premium_current: number;
+    share_premium_previous: number;
+    reserves_current: number;
+    reserves_previous: number;
+    retained_earnings_current: number;
+    retained_earnings_previous: number;
+    minority_interest_current: number;
+    minority_interest_previous: number;
+}
+
+export interface CreditRiskData {
+    loans_by_risk_grade_current: number;
+    loans_by_risk_grade_previous: number;
+    written_off_loans_current: number;
+    written_off_loans_previous: number;
+    recoveries_current: number;
+    recoveries_previous: number;
+    specific_provisions_current: number;
+    specific_provisions_previous: number;
+    general_provisions_current: number;
+    general_provisions_previous: number;
+}
+
+export interface MarketRiskData {
+    trading_securities_current: number;
+    trading_securities_previous: number;
+    fx_trading_current: number;
+    fx_trading_previous: number;
+    derivatives_trading_current: number;
+    derivatives_trading_previous: number;
+    held_to_maturity_current: number;
+    held_to_maturity_previous: number;
+}
+
+export interface RiskWeightedAssetsData {
+    sovereign_exposure_current: number;
+    sovereign_exposure_previous: number;
+    bank_exposure_current: number;
+    bank_exposure_previous: number;
+    corporate_exposure_current: number;
+    corporate_exposure_previous: number;
+    retail_exposure_current: number;
+    retail_exposure_previous: number;
+    real_estate_exposure_current: number;
+    real_estate_exposure_previous: number;
+    other_investments_current: number;
+    other_investments_previous: number;
+}
+
 export interface FinancialData {
     metadata?: Metadata;
     BCTC_COBAN: {
@@ -60,12 +144,27 @@ export interface FinancialData {
         no_mat_von_current: number;
         no_mat_von_previous: number;
     };
+    // Basel II data sections
+    OFF_BALANCE_SHEET?: OffBalanceSheetData;
+    CAPITAL_STRUCTURE?: CapitalStructureData;
+    CREDIT_RISK?: CreditRiskData;
+    MARKET_RISK?: MarketRiskData;
+    RISK_WEIGHTED_ASSETS?: RiskWeightedAssetsData;
+    // Calculated ratios
+    CAMEL_RATIOS?: CamelRatios;
+    BASEL_II_RATIOS?: BaselIIRatios;
 }
 
 export interface ExtractionResult {
     document_id: string;
     status: string;
-    camel_ratios: CamelRatios;
+    analysis_types?: string[];
+    camel_ratios?: CamelRatios;
+    basel_ii_ratios?: BaselIIRatios;
     extracted_data: FinancialData;
     processing_time: number;
+    data_quality_scores?: {
+        camel?: number;
+        basel_ii?: number;
+    };
 }

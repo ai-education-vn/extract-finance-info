@@ -118,14 +118,15 @@ export default function Home() {
     }
   };
 
-  // Start CAMEL extraction
+  // Start comprehensive extraction (CAMEL + Basel II)
   const handleExtract = async () => {
     if (!document) return;
-    const to = toast.loading("Bắt đầu trích xuất...");
+    const to = toast.loading("Bắt đầu trích xuất toàn diện...");
     try {
       setError(null);
-      await apiClient.extractCamelData(document.id);
-      toast.success("Đã bắt đầu trích xuất", { id: to });
+      // Use comprehensive extraction for both CAMEL and Basel II
+      await apiClient.extractComprehensiveData(document.id);
+      toast.success("Đã bắt đầu trích xuất toàn diện", { id: to });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Trích xuất thất bại";
       setError(msg);
@@ -271,9 +272,11 @@ export default function Home() {
     // When final step reported (status = processed/completed/failed), refresh authoritative status/result once
     const pct = parsed.progress?.progress_percentage ?? null;
     const wsStatus = parsed.status ?? null;
-    
+
     // Only consider it final when status is explicitly completed/processed/failed (not just 100%)
-    const isFinal = ["processed", "completed", "failed"].includes(wsStatus as string);
+    const isFinal = ["processed", "completed", "failed"].includes(
+      wsStatus as string
+    );
 
     if (isFinal && !isRefreshingRef.current) {
       isRefreshingRef.current = true;
@@ -354,11 +357,17 @@ export default function Home() {
     );
   };
 
+  const handleResultUpdate = (updatedResult: ExtractionResult) => {
+    setExtractionResult(updatedResult);
+    toast.success("Kết quả đã được cập nhật");
+  };
+
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       <div className="text-center mb-8">
         <h1 className="text-3xl font-bold mb-2">
-          Nền tảng cung cấp tầm nhìn toàn cảnh về hiệu quả & rủi ro tài chính của ngân hàng
+          Nền tảng cung cấp tầm nhìn toàn cảnh về hiệu quả & rủi ro tài chính
+          của ngân hàng
         </h1>
       </div>
 
@@ -434,9 +443,9 @@ export default function Home() {
                 )}
                 progress={progress.progress_percentage}
               />
-            ) : progress && 
-                progress.progress_percentage !== undefined && 
-                document.status !== "completed" ? (
+            ) : progress &&
+              progress.progress_percentage !== undefined &&
+              document.status !== "completed" ? (
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span>{progress.current_step}</span>
@@ -455,7 +464,7 @@ export default function Home() {
               )}
               {document.status === "processed" && (
                 <Button onClick={handleExtract} className="min-w-[120px]">
-                  Trích xuất Dữ liệu
+                  Trích xuất Dữ liệu (CAMEL + Basel II)
                 </Button>
               )}
               {document.status === "completed" && (
@@ -488,17 +497,20 @@ export default function Home() {
         </Alert>
       )}
 
-      {/* Results */}
+      {/* Results with update capability */}
       {extractionResult && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BarChart3 className="h-5 w-5" />
-              Kết quả Phân tích CAMELS
+              Kết quả Phân tích Tài chính
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <CamelResults result={extractionResult} />
+            <CamelResults
+              result={extractionResult}
+              onUpdate={handleResultUpdate}
+            />
           </CardContent>
         </Card>
       )}
