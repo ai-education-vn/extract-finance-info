@@ -1,5 +1,6 @@
 import { ExtractionResult } from "@/types/camel";
 import { APIResponse, ProcessStartData } from "@/types/api";
+import { Document } from "@/types/document";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -38,16 +39,51 @@ export class ApiClient {
         return response.json();
     }
 
+    // ===== UPDATED EXTRACTION METHODS =====
+    
+    /** Extract CAMEL data only */
     async extractCamelData(documentId: string): Promise<APIResponse<ExtractionResult>> {
         const response = await fetch(`${this.baseUrl}/api/v1/documents/extract/${documentId}`, {
             method: 'POST',
         });
 
         if (!response.ok) {
-            throw new Error(`Extraction failed: ${response.statusText}`);
+            throw new Error(`CAMEL extraction failed: ${response.statusText}`);
         }
 
         return response.json();
+    }
+
+    /** Extract Basel II data only */
+    async extractBaselIIData(documentId: string): Promise<APIResponse<ExtractionResult>> {
+        const response = await fetch(`${this.baseUrl}/api/v1/documents/extract/basel-ii/${documentId}`, {
+            method: 'POST',
+        });
+
+        if (!response.ok) {
+            throw new Error(`Basel II extraction failed: ${response.statusText}`);
+        }
+
+        return response.json();
+    }
+
+    /** Extract both CAMEL and Basel II data */
+    async extractComprehensiveData(documentId: string): Promise<APIResponse<ExtractionResult>> {
+        const response = await fetch(`${this.baseUrl}/api/v1/documents/extract/comprehensive/${documentId}`, {
+            method: 'POST',
+        });
+
+        if (!response.ok) {
+            throw new Error(`Comprehensive extraction failed: ${response.statusText}`);
+        }
+
+        return response.json();
+    }
+
+    // ===== LEGACY METHOD - keep for backward compatibility =====
+    /** @deprecated Use extractCamelData, extractBaselIIData, or extractComprehensiveData instead */
+    async extractFinancialData(documentId: string): Promise<APIResponse<ExtractionResult>> {
+        return this.extractCamelData(documentId);
     }
 
     async getDocumentStatus(documentId: string): Promise<APIResponse<Document>> {
@@ -75,6 +111,30 @@ export class ApiClient {
         if (!response.ok) {
             throw new Error(`Failed to list documents: ${response.statusText}`);
         }
+        return response.json();
+    }
+
+    /** Recalculate financial ratios using existing data */
+    async recalculateRatios(
+        documentId: string, 
+        analysisTypes: string[]
+    ): Promise<APIResponse<ExtractionResult>> {
+        const response = await fetch(`${this.baseUrl}/api/v1/documents/recalculate/${documentId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                analysis_types: analysisTypes,
+                include_validation: true,
+                include_quality_scores: true
+            }),
+        });
+
+        if (!response.ok) {
+            throw new Error(`Recalculation failed: ${response.statusText}`);
+        }
+
         return response.json();
     }
 }

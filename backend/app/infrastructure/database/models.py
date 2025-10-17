@@ -64,12 +64,21 @@ class ExtractionResultModel(Base):
 
     id = Column(String(36), primary_key=True)
     document_id = Column(String(64), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
-    extracted_data = Column(JSON, nullable=False)  # CAMEL financial data
-    camel_ratios = Column(JSON, nullable=False)    # Calculated ratios
-    metadata_info = Column(JSON, nullable=True)    # Years, source info, etc.
+    
+    # Extended data fields for multiple analysis types
+    extracted_data = Column(JSON, nullable=False)  # All extracted data (CAMEL + Basel II)
+    camel_ratios = Column(JSON, nullable=True)     # CAMEL specific ratios  
+    basel_ii_ratios = Column(JSON, nullable=True)  # NEW: Basel II ratios
+    
+    # Analysis metadata
+    analysis_types = Column(JSON, nullable=True, default=list)  # NEW: ["camel", "basel_ii"]
+    data_quality_scores = Column(JSON, nullable=True)  # NEW: Quality scores per analysis type
+    
+    # Existing fields
+    metadata_info = Column(JSON, nullable=True)
     processing_time = Column(Float, nullable=False)
     gemini_model_version = Column(String(50), nullable=True, default="gemini-2.5-flash")
-    extraction_version = Column(String(20), nullable=True, default="1.0")
+    extraction_version = Column(String(20), nullable=True, default="2.0")  # Update default
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.datetime.utcnow)
 
     # Relationship
