@@ -3,8 +3,15 @@ from typing import Dict, Any, List
 from decimal import Decimal, getcontext
 from google.genai import types
 from .base_analysis_service import BaseFinancialAnalysisService
+import re
 
 getcontext().prec = 28
+
+def detect_years_from_text(data_text: str) -> List[int]:
+    # Tìm tất cả các năm có 4 chữ số từ 2000 đến 2099
+    years = re.findall(r'20\d{2}', data_text)
+    years = sorted(set(map(int, years)), reverse=True)
+    return years[:2] if len(years) >= 2 else [datetime.now().year, datetime.now().year - 1]
 
 class UnifiedFinancialAnalysisService(BaseFinancialAnalysisService):
     """Service trích xuất cả CAMEL và Basel II trong một lần gọi"""
@@ -25,11 +32,22 @@ class UnifiedFinancialAnalysisService(BaseFinancialAnalysisService):
         )
     
     def build_extraction_prompt(self, data_text: str, **kwargs) -> str:
-        years = kwargs.get('years', [datetime.now().year, datetime.now().year - 1])
-        current_year, previous_year = years[0], years[1]
+        # years = detect_years_from_text(data_text)
+        # current_year, previous_year = years[0], years[1]
         
         return f"""
-TRÍCH XUẤT ĐỒNG THỜI DỮ LIỆU CAMEL VÀ BASEL II CHO {current_year} và {previous_year}:
+TRÍCH XUẤT ĐỒNG THỜI DỮ LIỆU CAMEL VÀ BASEL II:
+
+QUAN TRỌNG - NHẬN DIỆN NĂM:
+- TỰ ĐỘNG xác định hai năm gần nhất xuất hiện trong bảng số liệu để so sánh
+- Tìm các năm trong tiêu đề cột, dòng tổng cộng, hoặc phần đầu báo cáo
+- Ưu tiên năm xuất hiện trong bảng số liệu chính (không phải footnote hay phụ lục)
+- Trả về current_year (năm mới nhất) và previous_year (năm trước đó)
+
+NHẬN DIỆN TỔ CHỨC TÍN DỤNG:
+- Xác định tên ngân hàng/tổ chức tín dụng từ tiêu đề báo cáo
+- Tìm các từ khóa: "Ngân hàng", "Vietinbank", "Agribank", "VCB", "BIDV", "Techcombank", v.v.
+- Trả về tên đầy đủ
 
 === PHẦN A: DỮ LIỆU CAMEL ===
 
@@ -77,7 +95,7 @@ III. TÌM BẢNG "PHÂN TÍCH CHẤT LƯỢNG NỢ CHO VAY":
 VÍ DỤ CÁCH ĐỌC:
 Nếu thấy bảng:
 ```
-                        31/03/2025    31/12/2024
+                        31/03/xxxx    31/12/xxxx
                         triệu đồng    triệu đồng
 Nợ đủ tiêu chuẩn        1.748.752.987  1.677.704.259
 Nợ cần chú ý            23.735.068     22.898.528
@@ -87,8 +105,8 @@ Nợ có khả năng mất vốn  16.078.780     13.710.778
 ```
 
 Thì: 
-- no_duoi_tieu_chuan_current = 6431018 (cột {current_year})
-- no_duoi_tieu_chuan_previous = 2817030 (cột {previous_year})
+- no_duoi_tieu_chuan_current = 6431018 
+- no_duoi_tieu_chuan_previous = 2817030
 
 === PHẦN B: DỮ LIỆU BASEL II ===
 
@@ -144,7 +162,8 @@ DỮ LIỆU OCR: {data_text}
                         "analysis_types": types.Schema(
                             type=types.Type.ARRAY,
                             items=types.Schema(type=types.Type.STRING)
-                        )
+                        ),
+                        "organization_name": types.Schema(type=types.Type.STRING)
                     }
                 ),
                 # CAMEL Data

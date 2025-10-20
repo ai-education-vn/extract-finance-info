@@ -204,12 +204,9 @@ class FinancialDataExtractor:
             # Preprocess text
             processed_text = service.preprocess_text(raw_text)
             
-            # Detect years
-            years = self._extract_years_from_data(processed_text)
-            
             # Build prompts
             system_prompt = service.get_system_prompt()
-            user_prompt = service.build_extraction_prompt(processed_text, years=years)
+            user_prompt = service.build_extraction_prompt(processed_text)
             response_schema = service.get_response_schema()
             
             # Call AI
@@ -225,7 +222,6 @@ class FinancialDataExtractor:
             
             result["metadata"].update({
                 "page_range": page_range,
-                "years_detected": years,
                 "analysis_type": service.__class__.__name__.replace("AnalysisService", "").lower()
             })
             
@@ -265,15 +261,18 @@ class FinancialDataExtractor:
             merged[section] = {}
         
         # Merge data - prioritize non-zero values
-        years_seen = set()
+        years_from_ai = {}  # Track years from AI responses
         
         for result in results:
             if not result or "metadata" not in result:
                 continue
                 
-            # Track years
-            years = result["metadata"].get("years_detected", [])
-            years_seen.update(years)
+            # Extract years from AI response metadata
+            result_metadata = result.get("metadata", {})
+            if "current_year" in result_metadata:
+                years_from_ai["current_year"] = result_metadata["current_year"]
+            if "previous_year" in result_metadata:
+                years_from_ai["previous_year"] = result_metadata["previous_year"]
             
             # Merge sections
             for section in sections:
@@ -285,17 +284,9 @@ class FinancialDataExtractor:
                     if key not in target_data or (target_data.get(key, 0) == 0 and value != 0):
                         target_data[key] = value
         
-        # Determine current/previous years
-        if years_seen:
-            valid_years = sorted([y for y in years_seen if isinstance(y, int) and 1900 <= y <= 2030], reverse=True)
-            current_year = valid_years[0] if valid_years else datetime.now().year
-            previous_year = valid_years[1] if len(valid_years) > 1 else current_year - 1
-        else:
-            current_year = datetime.now().year
-            previous_year = current_year - 1
-        
-        merged["metadata"]["current_year"] = current_year
-        merged["metadata"]["previous_year"] = previous_year
+        # Use years from AI response, fallback to current year if not found
+        merged["metadata"]["current_year"] = years_from_ai.get("current_year", datetime.now().year)
+        merged["metadata"]["previous_year"] = years_from_ai.get("previous_year", datetime.now().year - 1)
         
         return merged
     
@@ -317,15 +308,18 @@ class FinancialDataExtractor:
             merged[section] = {}
         
         # Merge data - prioritize non-zero values
-        years_seen = set()
+        years_from_ai = {}  # Track years from AI responses
         
         for result in results:
             if not result or "metadata" not in result:
                 continue
                 
-            # Track years
-            years = result["metadata"].get("years_detected", [])
-            years_seen.update(years)
+            # Extract years from AI response metadata
+            result_metadata = result.get("metadata", {})
+            if "current_year" in result_metadata:
+                years_from_ai["current_year"] = result_metadata["current_year"]
+            if "previous_year" in result_metadata:
+                years_from_ai["previous_year"] = result_metadata["previous_year"]
             
             # Merge sections
             for section in all_sections:
@@ -337,30 +331,24 @@ class FinancialDataExtractor:
                     if key not in target_data or (target_data.get(key, 0) == 0 and value != 0):
                         target_data[key] = value
         
-        # Determine current/previous years
-        if years_seen:
-            valid_years = sorted([y for y in years_seen if isinstance(y, int) and 1900 <= y <= 2030], reverse=True)
-            current_year = valid_years[0] if valid_years else datetime.now().year
-            previous_year = valid_years[1] if len(valid_years) > 1 else current_year - 1
-        else:
-            current_year = datetime.now().year
-            previous_year = current_year - 1
+        # Use years from AI response, fallback to current year if not found
+        merged["metadata"]["current_year"] = years_from_ai.get("current_year", datetime.now().year)
+        merged["metadata"]["previous_year"] = years_from_ai.get("previous_year", datetime.now().year - 1)
         
-        merged["metadata"]["current_year"] = current_year
-        merged["metadata"]["previous_year"] = previous_year
+        # Merge organization_name - ưu tiên tên không null/empty  
+        organization_name = None
+        for result in results:
+            if not result or "metadata" not in result:
+                continue
+            org_name = result.get("metadata", {}).get("organization_name")
+            print(f"🔍 Found org_name in chunk: '{org_name}'")  # DEBUG
+            if org_name and org_name.strip() and not organization_name:
+                organization_name = org_name.strip()
+        
+        print(f"🎯 Final merged organization_name: '{organization_name}'")  # DEBUG
+        merged["metadata"]["organization_name"] = organization_name
         
         return merged
-
-    def _extract_years_from_data(self, data_text: str) -> List[int]:
-        """Extract years from financial data"""
-        current_year = datetime.now().year
-        years = []
-        
-        for year in range(current_year - 10, current_year + 2):
-            if str(year) in data_text:
-                years.append(year)
-        
-        return sorted(list(set(years)), reverse=True)[:2] if years else [current_year, current_year - 1]
     
     def _calculate_quality_score(self, data: Dict[str, Any]) -> float:
         """Calculate data quality score based on completeness"""
