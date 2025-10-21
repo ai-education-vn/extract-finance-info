@@ -105,7 +105,10 @@ class ExtractFinancialDataUseCase:
                 analysis_types=analysis_types,
                 progress_callback=progress_callback
             )
-            
+            if extracted_data and "metadata" in extracted_data:
+                org_name = extracted_data["metadata"].get("organization_name")
+                if org_name:
+                    await self.repository.update_organization_name(document_id, org_name)
             # Finalize
             duration = time.perf_counter() - start_time
             
@@ -129,7 +132,7 @@ class ExtractFinancialDataUseCase:
                 document_id,
                 DocumentStatus.COMPLETED.value,
                 {
-                    "current_step": "Extraction completed successfully",
+                    "current_step": "Trích xuất dữ liệu thành công",
                     "progress_percentage": 100,
                     "processing_time": duration,
                     "analysis_types": analysis_types
@@ -138,7 +141,7 @@ class ExtractFinancialDataUseCase:
             
             # WebSocket completion using old manager's send_progress_update
             completion_data = {
-                "current_step": "Extraction completed successfully",
+                "current_step": "Trích xuất dữ liệu thành công",
                 "progress_percentage": 100,
                 "processing_time": duration,
                 "analysis_types": analysis_types,

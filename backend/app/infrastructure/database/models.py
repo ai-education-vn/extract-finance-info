@@ -35,6 +35,7 @@ class DocumentModel(Base):
     total_pages = Column(Integer, nullable=True)
     error_message = Column(Text, nullable=True)
     md5_hash = Column(String(64), nullable=False, index=True)
+    organization_name = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=datetime.datetime.utcnow)
 

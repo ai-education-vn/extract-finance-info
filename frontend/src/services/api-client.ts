@@ -40,7 +40,7 @@ export class ApiClient {
     }
 
     // ===== UPDATED EXTRACTION METHODS =====
-    
+
     /** Extract CAMEL data only */
     async extractCamelData(documentId: string): Promise<APIResponse<ExtractionResult>> {
         const response = await fetch(`${this.baseUrl}/api/v1/documents/extract/${documentId}`, {
@@ -106,17 +106,20 @@ export class ApiClient {
         return response.json();
     }
 
-    async listDocuments(): Promise<APIResponse<Document[]>> {
-        const response = await fetch(`${this.baseUrl}/api/v1/documents/list`);
-        if (!response.ok) {
-            throw new Error(`Failed to list documents: ${response.statusText}`);
-        }
+    async listDocuments(sortBy?: string, order?: string, organizationFilter?: string): Promise<APIResponse<Document[]>> {
+        const params = new URLSearchParams();
+        if (sortBy) params.append('sort_by', sortBy);
+        if (order) params.append('order', order);
+        if (organizationFilter) params.append('organization_filter', organizationFilter);
+
+        const response = await fetch(`${this.baseUrl}/api/v1/documents/list?${params}`);
+        if (!response.ok) throw new Error('Failed to fetch documents');
         return response.json();
     }
 
     /** Recalculate financial ratios using existing data */
     async recalculateRatios(
-        documentId: string, 
+        documentId: string,
         analysisTypes: string[]
     ): Promise<APIResponse<ExtractionResult>> {
         const response = await fetch(`${this.baseUrl}/api/v1/documents/recalculate/${documentId}`, {

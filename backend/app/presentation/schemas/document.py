@@ -10,6 +10,7 @@ class DocumentResponse(BaseModel):
     created_at: datetime
     error_message: Optional[str] = None
     md5: Optional[str] = None
+    organization_name: Optional[str] = None
 
 class ExtractionResponse(BaseModel):
     document_id: str

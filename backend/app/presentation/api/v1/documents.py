@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks, WebSocket, WebSocketDisconnect, status
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from ....domain.entities.document import Document, DocumentStatus
 from ....presentation.schemas.document import AnalysisTypeRequest
 from ....core.dependencies import get_document_repository, get_upload_use_case, get_process_use_case, get_extract_use_case, get_recalculate_use_case
@@ -165,15 +165,18 @@ async def get_extraction_result(
             extracted_data=result.extracted_data,
             processing_time=result.processing_time
         ),
-        message="Extraction completed successfully"
+        message="Trích xuất dữ liệu thành công"
     )
 
 @router.get("/list", response_model=APIResponse[List[DocumentResponse]])
 async def list_documents(
+    sort_by: Optional[str] = "created_at",  # Thêm parameter sort
+    order: Optional[str] = "desc",  # asc hoặc desc
+    organization_filter: Optional[str] = None,
     repository: DocumentRepository = Depends(get_document_repository)
 ):
-    """List uploaded documents (for sidebar / UI)"""
-    documents = await repository.get_all()
+    """List uploaded documents with sorting options"""
+    documents = await repository.get_all(sort_by=sort_by, order=order, organization_filter=organization_filter)
     return APIResponse(
         data=[
             DocumentResponse(
@@ -183,7 +186,8 @@ async def list_documents(
                 total_pages=doc.total_pages,
                 created_at=doc.created_at,
                 error_message=doc.error_message,
-                md5=doc.md5  # Thêm md5
+                md5=doc.md5,
+                organization_name=doc.organization_name  # Include organization_name
             )
             for doc in documents
         ]

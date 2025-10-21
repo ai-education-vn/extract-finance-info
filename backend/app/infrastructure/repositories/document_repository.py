@@ -3,7 +3,7 @@ from typing import Optional, List
 from datetime import datetime, timezone, timedelta
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, asc, desc
 from sqlalchemy.orm import selectinload
 from ...domain.repositories.document_repository import DocumentRepository
 from ...domain.entities.document import Document, DocumentStatus
@@ -58,7 +58,8 @@ class DocumentRepository(DocumentRepository):
             total_pages=model.total_pages,
             processed_files=None,  # No longer used - OCR data is in database
             error_message=model.error_message,
-            md5=model.md5_hash
+            md5=model.md5_hash,
+            organization_name=model.organization_name 
         )
     
     def _to_domain_extraction_result(self, model: ExtractionResultModel) -> ExtractionResult:
@@ -319,12 +320,34 @@ class DocumentRepository(DocumentRepository):
             return self._to_domain_extraction_result(model)
         return None
     
-    async def get_all(self) -> List[Document]:
-        """Get all documents ordered by creation date"""
-        stmt = select(DocumentModel).order_by(DocumentModel.created_at.desc())
+    async def get_all(self, sort_by: str = "created_at", order: str = "desc", organization_filter: Optional[str] = None) -> List[Document]:
+        """Get all documents with sorting support"""
+        # Allowlist của các trường có thể sort
+        allowed = {
+            "created_at": "created_at",
+            "filename": "filename",
+            "organization_name": "organization_name",
+            "status": "status"
+        }
+        col_name = allowed.get(sort_by, "created_at")
+        col = getattr(DocumentModel, col_name, DocumentModel.created_at)
+
+        # Determine ordering
+        order = (order or "desc").lower()
+        order_clause = col.asc() if order == "asc" else col.desc()
+
+        # Build query with optional filter
+        stmt = select(DocumentModel)
+        
+        # Apply organization filter if provided
+        if organization_filter:
+            stmt = stmt.where(DocumentModel.organization_name.ilike(f"%{organization_filter}%"))
+        
+        # Apply ordering
+        stmt = stmt.order_by(order_clause)
         result = await self.session.execute(stmt)
         models = result.scalars().all()
-        
+
         return [self._to_domain_document(model) for model in models]
     
     async def has_extraction_result(self, document_id: str) -> bool:
@@ -334,3 +357,12 @@ class DocumentRepository(DocumentRepository):
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none() is not None
+    
+    async def update_organization_name(self, document_id: str, organization_name: str) -> None:
+        """Update organization name for document"""
+        stmt = update(DocumentModel).where(DocumentModel.id == document_id).values(
+            organization_name=organization_name,
+            updated_at=self._get_vietnam_now()
+        )
+        await self.session.execute(stmt)
+        await self.session.commit()

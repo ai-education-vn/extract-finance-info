@@ -47,8 +47,14 @@ class ExtractCamelDataUseCase:
             existing_result = await self.repository.get_extraction_result(document_id)
             if existing_result:
                 print(f"Document {document_id} already extracted, returning existing result")
+                print(f"Extracted result: ", existing_result)
                 return existing_result
         
+        if existing_result and "metadata" in existing_result:
+            org_name = existing_result["metadata"].get("organization_name")
+            if org_name:
+                await self.repository.update_organization_name(document_id, org_name)
+
         # Mark extracting
         await self.repository.update_status(
             document_id,
