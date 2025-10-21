@@ -29,7 +29,7 @@ export default function DocumentDetailPage() {
 
   // WebSocket connection: chỉ kết nối khi cần cập nhật tiến độ thời gian thực
   const shouldConnectWs =
-    !!id && !!doc && ["processing", "extracting"].includes(doc.status);
+    !!id && !!doc && ["processing", "extracting", "processed"].includes(doc.status);
   const wsUrl = shouldConnectWs ? `${WS_BASE_URL}/${id}` : null;
   const {
     isConnected,
@@ -249,7 +249,7 @@ export default function DocumentDetailPage() {
           <div className="text-sm text-slate-500">{id}</div>
 
           {/* WebSocket connection status */}
-          <div className="flex items-center gap-1">
+          {/* <div className="flex items-center gap-1">
             {isConnected ? (
               <Badge
                 variant="outline"
@@ -276,7 +276,7 @@ export default function DocumentDetailPage() {
                 <RefreshCw className="w-3 h-3" />
               </Button>
             )}
-          </div>
+          </div> */}
         </div>
       </div>
 
