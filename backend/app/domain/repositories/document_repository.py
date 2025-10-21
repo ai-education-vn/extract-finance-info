@@ -29,7 +29,7 @@ class DocumentRepository(ABC):
         pass
 
     @abstractmethod
-    async def get_all(self) -> List[Document]:
+    async def get_all(self, sort_by: str = "created_at", order: str = "desc", organization_filter: Optional[str] = None) -> List[Document]:
         pass
     
     @abstractmethod
@@ -38,4 +38,8 @@ class DocumentRepository(ABC):
     
     @abstractmethod
     async def get_ocr_data_for_document(self, document_id: str) -> List[dict]:
+        pass
+
+    @abstractmethod
+    async def update_organization_name(self, document_id: str, organization_name) -> List[dict]:
         pass

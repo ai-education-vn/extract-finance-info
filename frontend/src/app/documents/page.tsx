@@ -5,34 +5,46 @@ import Link from "next/link";
 import { apiClient } from "@/services/api-client";
 import { Document } from "@/types/document";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import DocumentStatusBadge from "@/components/documents/document-status";
+import { Progress } from "@/components/ui/progress";
+
 
 export default function DocumentsPage() {
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<string>("created_at");
+  const [order, setOrder] = useState<string>("desc");
+  const [orgFilter, setOrgFilter] = useState<string>("");
+
+  const loadDocuments = async () => {
+    setLoading(true);
+    try {
+      const resp = await apiClient.listDocuments(
+        sortBy,
+        order,
+        orgFilter || undefined
+      );
+      setDocs(resp.data || []);
+    } catch (err) {
+      console.error("Failed to load documents", err);
+      toast.error("Tải danh sách tài liệu thất bại");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const resp = await apiClient.listDocuments();
-        if (!mounted) return;
-        setDocs(resp.data || []);
-      } catch (err) {
-        console.error("Failed to load documents", err);
-        toast.error("Tải danh sách tài liệu thất bại");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    loadDocuments();
+  }, [sortBy, order, orgFilter]);
 
   const formatCount = (n: number) => `${n} mục`;
 
@@ -57,9 +69,49 @@ export default function DocumentsPage() {
 
   return (
     <div className="container mx-auto p-6 max-w-4xl">
-      <div className="flex items-center justify-between mb-6">
+      {/* Responsive controls: stack on mobile, inline on sm+ */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
         <h1 className="text-2xl font-semibold">Tài liệu</h1>
-        <div className="text-sm text-slate-500">{formatCount(docs.length)}</div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full sm:w-auto">
+         
+
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <label className="text-sm">Sắp xếp:</label>
+            <Select value={sortBy} onValueChange={setSortBy}>
+              <SelectTrigger className="w-full sm:w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="created_at">Ngày tạo</SelectItem>
+                <SelectItem value="filename">Tên file</SelectItem>
+                <SelectItem value="organization_name">Tổ chức</SelectItem>
+                <SelectItem value="status">Trạng thái</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={order} onValueChange={setOrder}>
+              <SelectTrigger className="w-full sm:w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="asc">Tăng dần</SelectItem>
+                <SelectItem value="desc">Giảm dần</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="w-full sm:w-auto">
+            <Input
+              placeholder="Lọc theo tổ chức..."
+              value={orgFilter}
+              onChange={(e) => setOrgFilter(e.target.value)}
+              className="w-full sm:w-48"
+            />
+          </div>
+
+          <div className="text-sm text-slate-500 w-full sm:w-auto text-right sm:text-left">
+            {formatCount(docs.length)}
+          </div>
+        </div>
       </div>
 
       {loading && (
@@ -84,6 +136,11 @@ export default function DocumentsPage() {
                 <CardTitle className="flex items-center justify-between">
                   <div>
                     <div className="text-lg font-medium">{doc.filename}</div>
+                    {doc.organization_name && (
+                      <div className="text-sm text-blue-600 font-medium">
+                        {doc.organization_name}
+                      </div>
+                    )}
                     <div className="text-xs text-slate-500">
                       {doc.created_at
                         ? new Date(doc.created_at).toLocaleString()

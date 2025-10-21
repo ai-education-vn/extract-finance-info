@@ -26,6 +26,7 @@ class Document:
     processed_files: Optional[List[str]] = None
     error_message: Optional[str] = None
     md5: Optional[str] = None  # Same as id, kept for backward compatibility
+    organization_name: Optional[str] = None
     
     @classmethod
     def create(cls, filename: str, file_path: str, mime_type: str, file_size: int, md5: str) -> "Document":

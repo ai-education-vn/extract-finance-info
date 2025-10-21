@@ -6,6 +6,7 @@ export interface Document {
     created_at: string;
     error_message?: string;
     md5?: string;  // Thêm md5
+    organization_name?: string;
 }
 
 export interface ProgressInfo {
