@@ -14,7 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Upload, FileText, BarChart3 } from "lucide-react";
+import {
+  Upload,
+  FileText,
+  BarChart3,
+  Wifi,
+  WifiOff,
+  RefreshCw,
+} from "lucide-react";
 import { apiClient } from "@/services/api-client";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { Document, ProgressInfo } from "@/types/document";
@@ -39,8 +46,18 @@ export default function Home() {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const wsUrl = document ? buildWsUrl(WS_BASE_URL, document.id) : null;
-  const { isConnected, lastMessage } = useWebSocket(wsUrl);
+  // 🔥 THAY ĐỔI: Chỉ kết nối WS khi document không phải completed/failed
+  const shouldConnectWs =
+    document && !["completed", "failed"].includes(document.status);
+  const wsUrl = shouldConnectWs ? buildWsUrl(WS_BASE_URL, document.id) : null;
+
+  const {
+    isConnected,
+    lastMessage,
+    connectionAttempts,
+    forceReconnect,
+    requestProgress,
+  } = useWebSocket(wsUrl);
 
   // Handle file selection
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -53,7 +70,6 @@ export default function Home() {
       const msg = `Kích thước file vượt quá ${mb} MB. Vui lòng chọn file nhỏ hơn.`;
       setError(msg);
       toast.error(msg);
-      // clear any previously selected file input (optional)
       setFile(null);
       return;
     }
@@ -72,13 +88,11 @@ export default function Home() {
       setDocument(response.data);
       setProgress(response.progress || null);
 
-      // Check if file already exists and has completed analysis
       if (response.message?.includes("completed analysis")) {
         toast.success("File đã tồn tại với kết quả phân tích hoàn chỉnh", {
           id: to,
         });
 
-        // Auto-load existing results
         try {
           const resultResp = await apiClient.getExtractionResult(
             response.data.id
@@ -124,7 +138,6 @@ export default function Home() {
     const to = toast.loading("Bắt đầu trích xuất toàn diện...");
     try {
       setError(null);
-      // Use comprehensive extraction for both CAMEL and Basel II
       await apiClient.extractComprehensiveData(document.id);
       toast.success("Đã bắt đầu trích xuất toàn diện", { id: to });
     } catch (err) {
@@ -162,7 +175,6 @@ export default function Home() {
   useEffect(() => {
     if (!document) return;
     const id = document.id;
-    // initialize flags if not present
     if (!processTriggeredRef.current[id])
       processTriggeredRef.current[id] = false;
     if (!extractTriggeredRef.current[id])
@@ -175,19 +187,17 @@ export default function Home() {
     if (!document) return;
     const id = document.id;
 
-    // Skip auto-processing if we already have results
     if (extractionResult && extractionResult.document_id === id) {
       return;
     }
 
     if (document.status === "uploaded" && !processTriggeredRef.current[id]) {
       processTriggeredRef.current[id] = true;
-      // small delay to let UI settle / WS connect
       setTimeout(() => {
         void handleProcess();
       }, 300);
     }
-  }, [document?.status, extractionResult]); // run when status changes
+  }, [document?.status, extractionResult]);
 
   // auto-start extraction after processing completes
   useEffect(() => {
@@ -213,6 +223,7 @@ export default function Home() {
     }
   }, [document?.status]);
 
+  // Handle WebSocket messages
   useEffect(() => {
     if (!lastMessage || !document) return;
 
@@ -232,30 +243,26 @@ export default function Home() {
       return;
     }
 
-    // Debug log for detailed progress step (không hiển thị cho user)
     if (parsed.progress?.current_step) {
       console.debug("Progress step:", parsed.progress.current_step);
     }
 
-    // identify message uniquely
     const msgKey = parsed.timestamp ?? parsed.document_id ?? lastMessage;
     if (lastProcessedWsRef.current === msgKey) {
       return;
     }
     lastProcessedWsRef.current = msgKey;
 
-    // update progress if present
     if (parsed.progress) {
       setProgress(parsed.progress);
     }
 
-    // update status immediately from WS payload if available
     if (typeof parsed.status === "string") {
       setDocument((prev) =>
         prev ? { ...prev, status: parsed.status as Document["status"] } : prev
       );
 
-      // Vietnamese status messages
+      // Chỉ hiện toast cho major status changes
       const statusMessages: Record<string, string> = {
         processing: "Đang xử lý",
         processed: "Đã xử lý xong",
@@ -266,14 +273,18 @@ export default function Home() {
 
       const statusMsg =
         statusMessages[parsed.status] || parsed.status.toUpperCase();
-      toast(statusMsg);
+
+      // Chỉ hiện toast cho major changes hoặc completion
+      if (
+        parsed.progress?.progress_percentage === 100 ||
+        ["completed", "failed", "processed"].includes(parsed.status) ||
+        parsed.type === "progress_restored"
+      ) {
+        toast(statusMsg);
+      }
     }
 
-    // When final step reported (status = processed/completed/failed), refresh authoritative status/result once
-    const pct = parsed.progress?.progress_percentage ?? null;
     const wsStatus = parsed.status ?? null;
-
-    // Only consider it final when status is explicitly completed/processed/failed (not just 100%)
     const isFinal = ["processed", "completed", "failed"].includes(
       wsStatus as string
     );
@@ -304,7 +315,20 @@ export default function Home() {
         }
       }, 800);
     }
-  }, [lastMessage]);
+  }, [lastMessage, document]);
+
+  // Request progress khi reconnect thành công
+  useEffect(() => {
+    if (
+      isConnected &&
+      document &&
+      ["processing", "extracting"].includes(document.status)
+    ) {
+      setTimeout(() => {
+        requestProgress();
+      }, 500);
+    }
+  }, [isConnected, document?.status, requestProgress]);
 
   // Helper function để lấy thông điệp hiển thị dựa trên status
   const getProcessingMessage = (status: string, step?: string) => {
@@ -315,7 +339,6 @@ export default function Home() {
       failed: "Xử lý thất bại",
     };
 
-    // Nếu có step và không chứa tên file cụ thể thì hiển thị
     if (
       step &&
       !step.includes(".json") &&
@@ -399,7 +422,6 @@ export default function Home() {
               {isUploading ? "Đang tải..." : "Tải lên"}
             </Button>
           </div>
-          {/* File limits info */}
           <p className="text-sm text-muted-foreground">
             Giới hạn: 20 MB. Chỉ hỗ trợ file PDF.
           </p>
@@ -415,9 +437,46 @@ export default function Home() {
       {document && (
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Trạng thái Tài liệu
+            <CardTitle className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                Trạng thái Tài liệu
+              </div>
+
+              {/* 🔥 THAY ĐỔI: Chỉ hiện WS status khi shouldConnectWs = true
+              {shouldConnectWs && (
+                <div className="flex items-center gap-2">
+                  {isConnected ? (
+                    <Badge
+                      variant="outline"
+                      className="text-green-600 border-green-600"
+                    >
+                      <Wifi className="w-3 h-3 mr-1" />
+                      Connected
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="text-red-600 border-red-600"
+                    >
+                      <WifiOff className="w-3 h-3 mr-1" />
+                      Disconnected
+                      {connectionAttempts > 0 && ` (${connectionAttempts})`}
+                    </Badge>
+                  )}
+
+                  {!isConnected && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={forceReconnect}
+                      className="h-6 px-2"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                    </Button>
+                  )}
+                </div>
+              )} */}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -432,7 +491,7 @@ export default function Home() {
               </p>
             )}
 
-            {/* Progress - Improved logic to prevent premature 100% display */}
+            {/* Progress - chỉ hiện khi đang xử lý */}
             {(document.status === "processing" ||
               document.status === "extracting") &&
             progress ? (
@@ -497,7 +556,7 @@ export default function Home() {
         </Alert>
       )}
 
-      {/* Results with update capability */}
+      {/* Results */}
       {extractionResult && (
         <Card>
           <CardHeader>

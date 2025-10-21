@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     
     # Processing Settings
     MAX_PAGES_PER_REQUEST: int = 15
-    API_DELAY: float = 2.0
+    API_DELAY: float = 5.0
     MAX_WORKERS: int = 4
 
     ALLOW_ORIGINS: str
