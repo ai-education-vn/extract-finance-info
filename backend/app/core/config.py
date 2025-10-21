@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     MAX_PAGES_PER_REQUEST: int = 15
     API_DELAY: float = 2.0
     MAX_WORKERS: int = 4
+
+    ALLOW_ORIGINS: str
+
+    @property
+    def allow_origins_list(self):
+        return [origin.strip() for origin in self.ALLOW_ORIGINS.split(",") if origin.strip()]
     
     class Config:
         env_file = ".env"

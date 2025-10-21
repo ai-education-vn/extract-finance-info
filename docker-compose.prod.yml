@@ -54,6 +54,8 @@ services:
       MAX_WORKERS: "4"
       PYTHONUNBUFFERED: "1"
 
+      ALLOW_ORIGINS: "http://localhost:3000"
+
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/processed:/app/processed
