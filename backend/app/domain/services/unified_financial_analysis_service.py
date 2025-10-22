@@ -164,7 +164,24 @@ DỮ LIỆU OCR: {data_text}
                             type=types.Type.ARRAY,
                             items=types.Schema(type=types.Type.STRING)
                         ),
-                        "organization_name": types.Schema(type=types.Type.STRING)
+                        "organization_name": types.Schema(type=types.Type.STRING),
+                        "credit_rating": types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "grade": types.Schema(type=types.Type.STRING),
+                                "score": types.Schema(type=types.Type.NUMBER),
+                                "description": types.Schema(type=types.Type.STRING),
+                                "details": types.Schema(
+                                    type=types.Type.OBJECT,
+                                    properties={
+                                        "ROE": types.Schema(type=types.Type.NUMBER),
+                                        "CAR": types.Schema(type=types.Type.NUMBER),
+                                        "NPL": types.Schema(type=types.Type.NUMBER),
+                                        "CIR": types.Schema(type=types.Type.NUMBER)
+                                    }
+                                )
+                            }
+                        )
                     }
                 ),
                 # CAMEL Data
@@ -315,9 +332,21 @@ DỮ LIỆU OCR: {data_text}
         camel_service = CAMELAnalysisService()
         basel_service = BaselIIAnalysisService()
         
+        camel_ratios = camel_service.calculate_ratios(extracted_data)
+        basel_ratios = basel_service.calculate_ratios(extracted_data)
+        
+        # Tính credit rating
+        credit_rating = self.compute_credit_rating(camel_ratios, extracted_data)
+        
+        # Đưa credit_rating vào metadata
+        if "metadata" not in extracted_data:
+            extracted_data["metadata"] = {}
+        extracted_data["metadata"]["credit_rating"] = credit_rating
+        
         return {
-            "CAMEL_RATIOS": camel_service.calculate_ratios(extracted_data),
-            "BASEL_II_RATIOS": basel_service.calculate_ratios(extracted_data)
+            "CAMEL_RATIOS": camel_ratios,
+            "BASEL_II_RATIOS": basel_ratios,
+            "CREDIT_RATING": credit_rating
         }
     
     def validate_extracted_data(self, data: Dict[str, Any]) -> bool:
@@ -332,3 +361,123 @@ DỮ LIỆU OCR: {data_text}
         basel_valid = basel_service.validate_extracted_data(data)
         
         return camel_valid and basel_valid
+    
+    def _compute_cir(self, extracted_data: Dict[str, Any]) -> float:
+        """Tính CIR (Cost-to-Income Ratio) %"""
+        try:
+            kd = extracted_data.get("KET_QUA_KD", {})
+            thu_nhap = float(kd.get("thu_nhap_lai_current", 0) or 0)
+            chi_phi_lai = float(kd.get("chi_phi_lai_current", 0) or 0)
+            chi_phi_hd = float(kd.get("chi_phi_hoat_dong_current", 0) or 0)
+            
+            net_income = thu_nhap 
+            if net_income <= 0:
+                return 100  # Worst case
+            return abs((chi_phi_hd / net_income)) * 100
+        except Exception:
+            return 100
+
+    def _compute_npl_ratio(self, extracted_data: Dict[str, Any]) -> float:
+        """Tính tỷ lệ nợ xấu %"""
+        try:
+            bctc = extracted_data.get("BCTC_COBAN", {})
+            no_xau = extracted_data.get("NO_XAU", {})
+            
+            cho_vay = float(bctc.get("cho_vay_kh_current", 0) or 0)
+            no_duoi_tc = float(no_xau.get("no_duoi_tieu_chuan_current", 0) or 0)
+            no_nghi_ngo = float(no_xau.get("no_nghi_ngo_current", 0) or 0)
+            no_mat_von = float(no_xau.get("no_mat_von_current", 0) or 0)
+            
+            total_npl = no_duoi_tc + no_nghi_ngo + no_mat_von
+            if cho_vay <= 0:
+                return 100  # Worst case
+            return (total_npl / cho_vay) * 100
+        except Exception:
+            return 100
+
+    def get_weighted_score(self, roe, car, npl, cir) -> float:
+        # 1. Định nghĩa Trọng số
+        WEIGHTS = {"ROE": 0.25, "CAR": 0.30, "NPL": 0.30, "CIR": 0.15} # Tổng = 1.00
+        
+        # 2. Gán điểm cho từng chỉ số (Hàm ánh xạ)
+        def score_car(val): # CAR: Càng cao càng tốt
+            if val >= 12: return 100
+            if val >= 8.5: return 80
+            if val >= 7: return 60
+            if val >= 5: return 40
+            return 0
+
+        def score_npl(val): # NPL: Càng thấp càng tốt
+            if val <= 1.0: return 100
+            if val <= 1.5: return 80
+            if val <= 2.5: return 60
+            if val <= 3.5: return 40
+            return 0
+        
+        def score_roe(val): # ROE: Càng cao càng tốt
+            if val >= 18: return 100
+            if val >= 15: return 80
+            if val >= 12: return 60
+            if val >= 10: return 40
+            return 0
+
+        def score_cir(val): # CIR: Càng thấp càng tốt
+            if val <= 35: return 100
+            if val <= 40: return 80
+            if val <= 50: return 60
+            if val <= 55: return 40
+            return 0
+            
+        # 3. Tính điểm tổng hợp
+        score = (score_roe(roe) * WEIGHTS["ROE"]) + \
+                (score_car(car) * WEIGHTS["CAR"]) + \
+                (score_npl(npl) * WEIGHTS["NPL"]) + \
+                (score_cir(cir) * WEIGHTS["CIR"])
+                
+        return score
+
+    def compute_credit_rating(self, camel_ratios: Dict[str, Any], extracted_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Tính xếp hạng tín dụng dựa trên CAMEL ratios và dữ liệu thô"""
+        try:
+            # Lấy các chỉ số từ CAMEL ratios
+            roe = float(camel_ratios.get("ROE", 0) or 0)
+            car = float(camel_ratios.get("CAR_Estimate", 0) or 0)
+            npl_from_camel = float(camel_ratios.get("NPL_Ratio", 0) or 0)
+            
+            # Tính CIR và NPL từ dữ liệu thô
+            cir = self._compute_cir(extracted_data)
+            npl = self._compute_npl_ratio(extracted_data) if npl_from_camel == 0 else npl_from_camel
+            
+            total_score = self.get_weighted_score(roe, car, npl, cir)
+    
+            # 4. Gán xếp hạng dựa trên tổng điểm
+            if total_score >= 85:
+                grade, desc = "AAA", "Hoạt động quản trị rất tốt, uy tín vượt trội."
+            elif total_score >= 75:
+                grade, desc = "AA", "Hoạt động quản trị mạnh, có khả năng chống chịu cao."
+            elif total_score >= 65:
+                grade, desc = "A", "Hoạt động quản trị ổn định, có thể có điểm yếu nhỏ."
+            elif total_score >= 55:
+                grade, desc = "BBB", "Hoạt động quản trị trung bình, cần chú ý theo dõi."
+            else:
+                grade, desc = "BB", "Hoạt động quản trị yếu, rủi ro cao."
+                
+            return {
+                "grade": grade,
+                "score": round(total_score, 0),
+                "description": desc,
+                "details": {
+                    "ROE": round(roe, 2),
+                    "CAR": round(car, 2),
+                    "NPL": round(npl, 2),
+                    "CIR": round(cir, 2)
+                }
+            }
+        except Exception as e:
+            # Fallback rating
+            return {
+                "grade": "N/A",
+                "score": 0,
+                "description": "Không đủ dữ liệu để đánh giá",
+                "details": {"ROE": 0, "CAR": 0, "NPL": 0, "CIR": 0}
+            }

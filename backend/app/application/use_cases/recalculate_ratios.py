@@ -42,8 +42,7 @@ class RecalculateRatiosUseCase:
                 print(f"✅ CAMEL ratios updated: {new_camel_ratios}")
             except Exception as e:
                 print(f"❌ Error recalculating CAMEL ratios: {e}")
-                # Keep existing ratios on error
-        
+    
         # Recalculate Basel II ratios if requested  
         if "basel_ii" in analysis_types:
             print("🏦 Recalculating Basel II ratios...")
@@ -53,7 +52,11 @@ class RecalculateRatiosUseCase:
                 print(f"✅ Basel II ratios updated: {new_basel_ratios}")
             except Exception as e:
                 print(f"❌ Error recalculating Basel II ratios: {e}")
-                # Keep existing ratios on error
+    
+        # ✅ THÊM: Tính credit rating
+        from ...domain.services.unified_financial_analysis_service import UnifiedFinancialAnalysisService
+        unified_service = UnifiedFinancialAnalysisService()
+        credit_rating = unified_service.compute_credit_rating(new_camel_ratios, extracted_data)
         
         # Update metadata
         metadata = extracted_data.get("metadata", {})
@@ -61,7 +64,8 @@ class RecalculateRatiosUseCase:
             "last_recalculation": datetime.utcnow().isoformat(),
             "recalculated_types": analysis_types,
             "analysis_types": list(set((metadata.get("analysis_types", []) + analysis_types))),
-            "basel_ii_ratios": new_basel_ratios
+            "basel_ii_ratios": new_basel_ratios,
+            "credit_rating": credit_rating  # ✅ THÊM MỚI
         })
         extracted_data["metadata"] = metadata
         
@@ -70,14 +74,15 @@ class RecalculateRatiosUseCase:
             document_id=document_id,
             extracted_data=extracted_data,
             camel_ratios=new_camel_ratios,
-            processing_time=0.0  # Recalculation is instant
+            processing_time=0.0
         )
         
-        # Add Basel II ratios to metadata for backward compatibility
+        # Add metadata for backward compatibility
         updated_result.metadata = metadata
         
         # Save updated result to database
         saved_result = await self.repository.save_extraction_result(updated_result)
         
         print(f"💾 Updated extraction result saved for document {document_id}")
+        print(f"🏆 Credit Rating: {credit_rating['grade']} ({credit_rating['score']}/100)")
         return saved_result

@@ -12,6 +12,7 @@ from ..application.use_cases.upload_document import UploadDocumentUseCase
 from ..application.use_cases.process_document import ProcessDocumentUseCase
 from ..application.use_cases.extract_camel_data import ExtractCamelDataUseCase
 from ..application.use_cases.extract_financial_data import ExtractFinancialDataUseCase
+from ..application.use_cases.recalculate_credit_rating_use_case import RecalculateCreditRatingUseCase
 from ..application.use_cases.recalculate_ratios import RecalculateRatiosUseCase
 from ..domain.services.camel_analysis_service import CAMELAnalysisService
 from ..domain.services.basel_ii_analysis_service import BaselIIAnalysisService
@@ -86,3 +87,8 @@ def get_recalculate_use_case(
     basel_service: BaselIIAnalysisService = Depends(get_basel_analysis_service)
 ) -> RecalculateRatiosUseCase:
     return RecalculateRatiosUseCase(repository, camel_service, basel_service)
+
+async def get_recalculate_credit_rating_use_case(
+    repository: DocumentRepository = Depends(get_document_repository)
+) -> RecalculateCreditRatingUseCase:
+    return RecalculateCreditRatingUseCase(repository)

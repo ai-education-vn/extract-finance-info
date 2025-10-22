@@ -11,6 +11,7 @@ class DocumentResponse(BaseModel):
     error_message: Optional[str] = None
     md5: Optional[str] = None
     organization_name: Optional[str] = None
+    credit_rating: Optional[str] = None
 
 class ExtractionResponse(BaseModel):
     document_id: str
@@ -20,6 +21,7 @@ class ExtractionResponse(BaseModel):
     basel_ii_ratios: Optional[Dict[str, float]] = None  # NEW
     extracted_data: Optional[Dict[str, Any]] = None
     processing_time: Optional[float] = None
+    credit_rating: Optional[Dict[str, Any]] = None
     data_quality_scores: Optional[Dict[str, float]] = None  # NEW
 
 class AnalysisTypeRequest(BaseModel):

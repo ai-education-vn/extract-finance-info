@@ -17,7 +17,6 @@ import { toast } from "sonner";
 import DocumentStatusBadge from "@/components/documents/document-status";
 import { Progress } from "@/components/ui/progress";
 
-
 export default function DocumentsPage() {
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -73,8 +72,6 @@ export default function DocumentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
         <h1 className="text-2xl font-semibold">Tài liệu</h1>
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full sm:w-auto">
-         
-
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <label className="text-sm">Sắp xếp:</label>
             <Select value={sortBy} onValueChange={setSortBy}>
@@ -84,6 +81,7 @@ export default function DocumentsPage() {
               <SelectContent>
                 <SelectItem value="created_at">Ngày tạo</SelectItem>
                 <SelectItem value="filename">Tên file</SelectItem>
+                <SelectItem value="credit_rating">Hạng tín dụng</SelectItem>
                 <SelectItem value="organization_name">Tổ chức</SelectItem>
                 <SelectItem value="status">Trạng thái</SelectItem>
               </SelectContent>
@@ -156,13 +154,22 @@ export default function DocumentsPage() {
                     {doc.total_pages ? `Số trang: ${doc.total_pages} • ` : ""}
                     {new Date(doc.created_at).toLocaleString()}
                   </div>
-                  {(doc.status === "processing" ||
-                    doc.status === "extracting") && (
-                    <div className="w-48">
-                      <Progress value={20} />{" "}
-                      {/* placeholder: backend có thể cung cấp tiến trình chi tiết */}
-                    </div>
-                  )}
+                  <div className="flex items-center gap-4">
+                    {(doc.status === "processing" ||
+                      doc.status === "extracting") && (
+                      <div className="w-48">
+                        <Progress value={20} />{" "}
+                      </div>
+                    )}
+                    {doc.credit_rating && (
+                      <div className="text-sm font-medium text-muted-foreground">
+                        Hạng:{" "}
+                        <span className="font-semibold ml-1">
+                          {doc.credit_rating}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </CardContent>
             </Card>

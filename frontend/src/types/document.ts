@@ -7,6 +7,7 @@ export interface Document {
     error_message?: string;
     md5?: string;  // Thêm md5
     organization_name?: string;
+    credit_rating?: string;
 }
 
 export interface ProgressInfo {

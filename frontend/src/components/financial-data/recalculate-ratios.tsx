@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Calculator, RefreshCw } from "lucide-react";
-import { ExtractionResult } from "@/types/camel";
+import { ExtractionResult } from "@/types/financial_data";
 import { apiClient } from "@/services/api-client";
 import { toast } from "sonner";
 

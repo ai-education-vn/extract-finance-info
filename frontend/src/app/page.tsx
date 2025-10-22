@@ -25,8 +25,8 @@ import {
 import { apiClient } from "@/services/api-client";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { Document, ProgressInfo } from "@/types/document";
-import { ExtractionResult } from "@/types/camel";
-import { CamelResults } from "@/components/camel/camel-results";
+import { ExtractionResult } from "@/types/financial_data";
+import { FinancialResults } from "@/components/financial-data/financial-results";
 import { ProcessingIndicator } from "@/components/ui/processing-indicator";
 import { WS_BASE_URL } from "@/lib/constants";
 import { toast } from "sonner";
@@ -566,7 +566,7 @@ export default function Home() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <CamelResults
+            <FinancialResults
               result={extractionResult}
               onUpdate={handleResultUpdate}
             />

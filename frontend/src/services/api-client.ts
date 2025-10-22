@@ -1,4 +1,4 @@
-import { ExtractionResult } from "@/types/camel";
+import { ExtractionResult } from "@/types/financial_data";
 import { APIResponse, ProcessStartData } from "@/types/api";
 import { Document } from "@/types/document";
 

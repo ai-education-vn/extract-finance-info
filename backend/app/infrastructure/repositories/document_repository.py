@@ -366,3 +366,39 @@ class DocumentRepository(DocumentRepository):
         )
         await self.session.execute(stmt)
         await self.session.commit()
+
+    async def get_all_with_extraction(
+        self,
+        sort_by: str = "created_at",
+        order: str = "desc",
+        organization_filter: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0
+    ) -> List[tuple]:
+        """
+        Return list of (Document, ExtractionResult|None) using a single query with outer join.
+        Pagination (limit/offset) prevents loading whole DB into memory.
+        """
+        # allowed sort fields (DB-side)
+        allowed = {"created_at": DocumentModel.created_at, "filename": DocumentModel.filename, "organization_name": DocumentModel.organization_name, "status": DocumentModel.status}
+        col = allowed.get(sort_by, DocumentModel.created_at)
+        order = (order or "desc").lower()
+        order_clause = col.asc() if order == "asc" else col.desc()
+
+        # outer join DocumentModel <-> ExtractionResultModel
+        stmt = select(DocumentModel, ExtractionResultModel).outerjoin(
+            ExtractionResultModel, ExtractionResultModel.document_id == DocumentModel.id
+        )
+        if organization_filter:
+            stmt = stmt.where(DocumentModel.organization_name.ilike(f"%{organization_filter}%"))
+        stmt = stmt.order_by(order_clause).limit(limit).offset(offset)
+
+        result = await self.session.execute(stmt)
+        rows = result.all()  # list of tuples (DocumentModel, ExtractionResultModel | None)
+
+        out = []
+        for doc_model, ext_model in rows:
+            doc = self._to_domain_document(doc_model)
+            ext = self._to_domain_extraction_result(ext_model) if ext_model else None
+            out.append((doc, ext))
+        return out

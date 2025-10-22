@@ -13,6 +13,18 @@ export interface BaselIIRatios {
     Operational_Risk_Capital: number;
 }
 
+export interface CreditRating {
+    grade: "AAA" | "AA" | "A" | "BBB" | "BB" | "N/A";
+    score: number;
+    description: string;
+    details: {
+        ROE: number;
+        CAR: number;
+        NPL: number;
+        CIR: number;
+    };
+}
+
 export interface Metadata {
     merged_files?: string[];
     merge_date?: string;
@@ -26,10 +38,12 @@ export interface Metadata {
         basel_ii?: number;
     };
     basel_ii_ratios?: BaselIIRatios;
+    credit_rating?: CreditRating;  // ✅ THÊM MỚI
 }
 
 // Basel II specific data structures
 export interface OffBalanceSheetData {
+    [key: string]: number | null | undefined;
     guarantees_issued_current: number;
     guarantees_issued_previous: number;
     letters_of_credit_current: number;
@@ -45,6 +59,7 @@ export interface OffBalanceSheetData {
 }
 
 export interface CapitalStructureData {
+    [key: string]: number | null | undefined;
     charter_capital_current: number;
     charter_capital_previous: number;
     share_premium_current: number;
@@ -58,6 +73,7 @@ export interface CapitalStructureData {
 }
 
 export interface CreditRiskData {
+    [key: string]: number | null | undefined;
     loans_by_risk_grade_current: number;
     loans_by_risk_grade_previous: number;
     written_off_loans_current: number;
@@ -71,6 +87,7 @@ export interface CreditRiskData {
 }
 
 export interface MarketRiskData {
+    [key: string]: number | null | undefined;
     trading_securities_current: number;
     trading_securities_previous: number;
     fx_trading_current: number;
@@ -82,6 +99,7 @@ export interface MarketRiskData {
 }
 
 export interface RiskWeightedAssetsData {
+    [key: string]: number | null | undefined;
     sovereign_exposure_current: number;
     sovereign_exposure_previous: number;
     bank_exposure_current: number;
@@ -161,10 +179,13 @@ export interface ExtractionResult {
     analysis_types?: string[];
     camel_ratios?: CamelRatios;
     basel_ii_ratios?: BaselIIRatios;
+    credit_rating?: CreditRating;  // ✅ THÊM MỚI
     extracted_data: FinancialData;
     processing_time: number;
     data_quality_scores?: {
         camel?: number;
         basel_ii?: number;
     };
+    CREDIT_RATING?: CreditRating;  // ✅ THÊM MỚI (cho backward compatibility)
+    metadata?: Metadata;
 }

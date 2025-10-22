@@ -4,13 +4,13 @@ import React, { useEffect, useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import { apiClient } from "@/services/api-client";
 import { Document, ProgressInfo } from "@/types/document";
-import { ExtractionResult } from "@/types/camel";
+import { ExtractionResult } from "@/types/financial_data";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { CamelResults } from "@/components/camel/camel-results";
+import { FinancialResults } from "@/components/financial-data/financial-results";
 import DocumentStatusBadge from "@/components/documents/document-status";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { Wifi, WifiOff, RefreshCw } from "lucide-react";
@@ -29,7 +29,9 @@ export default function DocumentDetailPage() {
 
   // WebSocket connection: chỉ kết nối khi cần cập nhật tiến độ thời gian thực
   const shouldConnectWs =
-    !!id && !!doc && ["processing", "extracting", "processed"].includes(doc.status);
+    !!id &&
+    !!doc &&
+    ["processing", "extracting", "processed"].includes(doc.status);
   const wsUrl = shouldConnectWs ? `${WS_BASE_URL}/${id}` : null;
   const {
     isConnected,
@@ -360,7 +362,7 @@ export default function DocumentDetailPage() {
             <CardTitle>Kết quả trích xuất</CardTitle>
           </CardHeader>
           <CardContent>
-            <CamelResults result={result} onUpdate={handleResultUpdate} />
+            <FinancialResults result={result} onUpdate={handleResultUpdate} />
           </CardContent>
         </Card>
       )}
