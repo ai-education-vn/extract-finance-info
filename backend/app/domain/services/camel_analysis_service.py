@@ -166,84 +166,114 @@ DỮ LIỆU OCR: {data_text}
         )
     
     def calculate_ratios(self, extracted_data: Dict[str, Any]) -> Dict[str, float]:
-        """Calculate CAMEL ratios"""
-        ratios = {}
-        
+        """Calculate CAMEL ratios using only current-year fields.
+
+        Uses the exact fields requested (current only). Returns percentages
+        rounded to 2 decimals. Also provides CAR_Estimate for compatibility.
+        """
+        from decimal import Decimal, InvalidOperation
+
+        def to_decimal(v) -> Decimal:
+            if v is None:
+                return Decimal("0")
+            if isinstance(v, Decimal):
+                return v
+            try:
+                return Decimal(str(v))
+            except (InvalidOperation, ValueError, TypeError):
+                return Decimal("0")
+
+        ratios: Dict[str, float] = {}
+
+        # Sections where fields live
         bctc = extracted_data.get("BCTC_COBAN", {}) or {}
         kqkd = extracted_data.get("KET_QUA_KD", {}) or {}
         no_xau = extracted_data.get("NO_XAU", {}) or {}
         thanh_khoan = extracted_data.get("THANH_KHOAN", {}) or {}
-        rwa_data = extracted_data.get("RISK_WEIGHTED_ASSETS", {}) or {}
-        cap_str = extracted_data.get("CAPITAL_STRUCTURE", {}) or {} 
-        
+        mr = extracted_data.get("MARKET_RISK", {}) or {}
+        rwa = extracted_data.get("RISK_WEIGHTED_ASSETS", {}) or {}
+        cap = extracted_data.get("CAPITAL_STRUCTURE", {}) or {}
+        off = extracted_data.get("OFF_BALANCE_SHEET", {}) or {}
+
+        # Read required current fields (prefer VN-style keys)
+        total_assets = to_decimal(bctc.get("tong_tai_san_current"))
+        equity = to_decimal(bctc.get("vcs_huu_current"))
+        loans = to_decimal(bctc.get("cho_vay_kh_current"))
+        deposits = to_decimal(bctc.get("tien_gui_kh_current"))
+        net_income = to_decimal(kqkd.get("ln_sau_thue_current"))
+
+        # thu_nhap_lai_thuan_current fallback: thu_nhap_lai_current - chi_phi_lai_current
+        nim_val = to_decimal(kqkd.get("thu_nhap_lai_thuan_current"))
+        if nim_val == Decimal("0"):
+            thu = to_decimal(kqkd.get("thu_nhap_lai_current"))
+            chi = to_decimal(kqkd.get("chi_phi_lai_current"))
+            nim_val = thu - chi
+
+        # NPL components (current)
+        no3 = to_decimal(no_xau.get("no_duoi_tieu_chuan_current"))
+        no4 = to_decimal(no_xau.get("no_nghi_ngo_current"))
+        no5 = to_decimal(no_xau.get("no_mat_von_current"))
+
+        # Capital components (current)
+        von_dieu_le = to_decimal(cap.get("von_dieu_le_current") or cap.get("charter_capital_current"))
+        cac_quy_du_tru = to_decimal(cap.get("cac_quy_du_tru_current") or cap.get("reserves_current"))
+        loi_nhuan_chua_phan_phoi = to_decimal(cap.get("loi_nhuan_chua_phan_phoi_current") or cap.get("retained_earnings_current"))
+
+        # Investment securities and guarantees (current)
+        chung_khoan_dau_tu = to_decimal(
+            thanh_khoan.get("chung_khoan_dau_tu_current")
+            or mr.get("chung_khoan_dau_tu_current")
+            or mr.get("held_to_maturity_current")
+            or mr.get("trading_securities_current")
+        )
+        bao_lanh_khac = to_decimal(
+            rwa.get("bao_lanh_khac_current")
+            or off.get("other_guarantees_current")
+            or rwa.get("bao_lanh_khac_current")
+        )
+
+        # Formulas (percentages)
         try:
-            def D(v):
-                try:
-                    return Decimal(str(v)) if v else Decimal('0')
-                except:
-                    return Decimal('0')
-            
-            # Core metrics
-            total_loans = D(bctc.get('cho_vay_kh_current', 0))
-            bad_loans = (D(no_xau.get('no_duoi_tieu_chuan_current', 0)) + 
-                        D(no_xau.get('no_nghi_ngo_current', 0)) + 
-                        D(no_xau.get('no_mat_von_current', 0)))
-            provision = D(bctc.get('du_phong_rrtc_current', 0))
-            net_income = D(kqkd.get('ln_sau_thue_current', 0))
-            total_assets = D(bctc.get('tong_tai_san_current', 0))
-            equity = D(bctc.get('vcs_huu_current', 0))
-            deposits = D(bctc.get('tien_gui_kh_current', 0))
+            # ROA = ln_sau_thue_current / tong_tai_san_current
+            roa = (net_income / total_assets * Decimal("100")) if total_assets > 0 else Decimal("0")
 
-            rwa = (D(rwa_data.get('sovereign_exposure_current', 0)) +
-            D(rwa_data.get('bank_exposure_current', 0)) +
-            D(rwa_data.get('corporate_exposure_current', 0)) +
-            D(rwa_data.get('retail_exposure_current', 0)) +
-            D(rwa_data.get('real_estate_exposure_current', 0)) +
-            D(rwa_data.get('other_investments_current', 0)))
+            # ROE = ln_sau_thue_current / vcs_huu_current
+            roe = (net_income / equity * Decimal("100")) if equity > 0 else Decimal("0")
 
-            tier_1_capital = D(cap_str.get('charter_capital_current', 0)) + \
-                 D(cap_str.get('share_premium_current', 0)) + \
-                 D(cap_str.get('retained_earnings_current', 0)) + \
-                 D(cap_str.get('reserves_current', 0)) + \
-                 D(cap_str.get('minority_interest_current', 0))
-            
-            general_provision = D(extracted_data.get("CREDIT_RISK", {}).get('general_provisions_current', 0))
-            max_t2_provision = rwa * D('0.0125') 
-            tier_2_capital = min(general_provision, max_t2_provision) 
+            # NII = thu_nhap_lai_thuan_current / tong_tai_san_current
+            nim = (nim_val / total_assets * Decimal("100")) if total_assets > 0 else Decimal("0")
 
-            total_capital = tier_1_capital + tier_2_capital
+            # CAR = (vốn điều lệ + các quỹ dự trữ + lợi nhuận chưa phân phối) /
+            #       (cho vay khách hàng + chứng khoán đầu tư + bảo lãnh khác)
+            capital_num = von_dieu_le + cac_quy_du_tru + loi_nhuan_chua_phan_phoi
+            capital_den = loans + chung_khoan_dau_tu + bao_lanh_khac
+            car = (capital_num / capital_den * Decimal("100")) if capital_den > 0 else Decimal("0")
 
-            print("total_capital:", total_capital)
-            print("tong tai san:", total_assets)
-            print("rwa", rwa)
+            # NPL = (nợ 3 + nợ 4 + nợ 5) / cho_vay_kh
+            total_npl = no3 + no4 + no5
+            npl = (total_npl / loans * Decimal("100")) if loans > 0 else Decimal("0")
 
-            # 1. NPL Ratio (Asset Quality)
-            if total_loans > 0:
-                ratios['NPL_Ratio'] = float((bad_loans / total_loans) * 100)
-            
-            # 2. Loan Loss Coverage Ratio
-            if total_loans > 0:
-                ratios['LLCR'] = float((abs(provision) / total_loans) * 100)
-            
-            # 3. Return on Assets
-            if total_assets > 0:
-                ratios['ROA'] = float((net_income / total_assets) * 100)
-            
-            # 4. Return on Equity
-            if equity > 0:
-                ratios['ROE'] = float((net_income / equity) * 100)
-            
-            # 5. Loan to Deposit Ratio
-            if deposits > 0:
-                ratios['LDR'] = float((total_loans / deposits) * 100)
-            
-            # 6. Capital Adequacy Ratio (Estimate)
-            if total_capital > 0:
-                ratios['CAR_Estimate'] = float((total_capital / rwa) * 100)
-                
-        except Exception as e:
-            print(f"Error calculating CAMEL ratios: {e}")
-        
+            # LDR = cho_vay_kh / tien_gui_kh
+            ldr = (loans / deposits * Decimal("100")) if deposits > 0 else Decimal("0")
+
+        except Exception:
+            roa = roe = nim = car = npl = ldr = Decimal("0")
+
+        # Helper to convert and round
+        def f(d: Decimal) -> float:
+            try:
+                return float(round(d, 2))
+            except Exception:
+                return 0.0
+
+        ratios["ROA"] = f(roa)
+        ratios["ROE"] = f(roe)
+        ratios["NIM"] = f(nim)
+        # ratios["CAR"] = f(car)
+        ratios["CAR_Estimate"] = f(car)  # compatibility
+        ratios["NPL_Ratio"] = f(npl)
+        ratios["LDR"] = f(ldr)
+
         return ratios
     
     def validate_extracted_data(self, data: Dict[str, Any]) -> bool:
