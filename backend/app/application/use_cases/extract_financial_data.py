@@ -1,11 +1,14 @@
 from datetime import datetime
 import time
+import logging
 from typing import List, Optional
 from ...domain.entities.document import Document, DocumentStatus
 from ...domain.entities.extraction_result import ExtractionResult
 from ...domain.repositories.document_repository import DocumentRepository
 from ...domain.services.financial_data_extractor import FinancialDataExtractor
 from ...infrastructure.websocket.connection_manager import manager
+
+logger = logging.getLogger(__name__)
 
 class ExtractFinancialDataUseCase:
     def __init__(self, repository: DocumentRepository, financial_extractor: FinancialDataExtractor):

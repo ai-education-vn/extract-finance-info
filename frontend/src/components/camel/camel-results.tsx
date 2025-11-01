@@ -568,18 +568,18 @@ export function CamelResults({ result, onUpdate }: CamelResultsProps) {
                 {result.status === "completed" ? "Hoàn thành" : result.status}
               </Badge>
             </div>
-            {result.extracted_data?.metadata?.extraction_version && (
+            {/* {result.extracted_data?.metadata?.extraction_version && (
               <div className="flex justify-between items-center">
                 <span className="text-sm">Phiên bản trích xuất:</span>
                 <span className="text-sm font-medium">
                   v{result.extracted_data.metadata.extraction_version}
                 </span>
               </div>
-            )}
+            )} */}
             {(result.data_quality_scores ||
               result.extracted_data?.metadata?.data_quality_scores) && (
               <div className="flex justify-between items-center">
-                <span className="text-sm">Chất lượng dữ liệu:</span>
+                {/* <span className="text-sm">Chất lượng dữ liệu:</span>
                 <div className="flex gap-2">
                   {(result.data_quality_scores?.camel !== undefined ||
                     result.extracted_data?.metadata?.data_quality_scores
@@ -609,7 +609,7 @@ export function CamelResults({ result, onUpdate }: CamelResultsProps) {
                       %
                     </Badge>
                   )}
-                </div>
+                </div> */}
               </div>
             )}
           </div>

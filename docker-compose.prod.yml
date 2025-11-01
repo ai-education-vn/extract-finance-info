@@ -50,7 +50,7 @@ services:
 
       # Processing settings
       MAX_PAGES_PER_REQUEST: "15"
-      API_DELAY: "2.0"
+      API_DELAY: "5.0"
       MAX_WORKERS: "4"
       PYTHONUNBUFFERED: "1"
 

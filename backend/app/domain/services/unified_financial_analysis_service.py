@@ -29,6 +29,7 @@ class UnifiedFinancialAnalysisService(BaseFinancialAnalysisService):
             "- Nếu không tìm thấy chính xác, trả về 0 "
             "- Loại bỏ dấu phẩy, dấu chấm phân cách hàng nghìn "
             "- Trích xuất đồng thời cho cả CAMEL và Basel II từ cùng một nguồn dữ liệu"
+            "- Nếu text KHÔNG chứa bảng số liệu tài chính cần thiết -> trả về 0 "
         )
     
     def build_extraction_prompt(self, data_text: str, **kwargs) -> str:

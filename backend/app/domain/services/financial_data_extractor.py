@@ -1,9 +1,13 @@
 from typing import Dict, Any, List, Optional, Callable, Awaitable
 from datetime import datetime
+import asyncio
+import logging
 from .camel_analysis_service import CAMELAnalysisService
 from .basel_ii_analysis_service import BaselIIAnalysisService
 from .unified_financial_analysis_service import UnifiedFinancialAnalysisService
 from ...infrastructure.external.ai_clients.gemini_client import GeminiAIClient
+
+logger = logging.getLogger(__name__)
 
 class FinancialDataExtractor:
     """Orchestrator service - điều phối việc trích xuất data từ nhiều analysis services"""
@@ -53,7 +57,7 @@ class FinancialDataExtractor:
                 await progress_callback(
                     idx, 
                     total_steps, 
-                    f"Extracting unified CAMEL + Basel II data from chunk {idx}/{len(ocr_data_list)}"
+                    f"Đang trích xuất dữ liệu {idx}/{len(ocr_data_list)}"
                 )
             
             # Extract text
@@ -197,39 +201,58 @@ class FinancialDataExtractor:
         self, 
         service, 
         raw_text: str, 
-        page_range: str
+        page_range: str,
+        max_retries: int = 3
     ) -> Optional[Dict[str, Any]]:
-        """Extract data from single chunk using specific service"""
-        try:
-            # Preprocess text
-            processed_text = service.preprocess_text(raw_text)
-            
-            # Build prompts
-            system_prompt = service.get_system_prompt()
-            user_prompt = service.build_extraction_prompt(processed_text)
-            response_schema = service.get_response_schema()
-            
-            # Call AI
-            result = await self.ai_client.generate_structured_content(
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                response_schema=response_schema
-            )
-            
-            # Add metadata
-            if "metadata" not in result:
-                result["metadata"] = {}
-            
-            result["metadata"].update({
-                "page_range": page_range,
-                "analysis_type": service.__class__.__name__.replace("AnalysisService", "").lower()
-            })
-            
-            return result
-            
-        except Exception as e:
-            print(f"Error extracting from chunk {page_range}: {e}")
-            return None
+        """Extract data from single chunk với retry logic"""
+        
+        for attempt in range(max_retries):
+            try:
+                # Preprocess text
+                processed_text = service.preprocess_text(raw_text)
+                
+                # Build prompts
+                system_prompt = service.get_system_prompt()
+                user_prompt = service.build_extraction_prompt(processed_text)
+                response_schema = service.get_response_schema()
+                
+                # Call AI với retry built-in
+                result = await self.ai_client.generate_structured_content(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    response_schema=response_schema,
+                    max_retries=3  # Retry trong AI client
+                )
+                
+                # Add metadata
+                if "metadata" not in result:
+                    result["metadata"] = {}
+                
+                result["metadata"].update({
+                    "page_range": page_range,
+                    "analysis_type": service.__class__.__name__.replace("AnalysisService", "").lower(),
+                    "retry_attempts": attempt
+                })
+                
+                return result
+                
+            except Exception as e:
+                error_msg = str(e).lower()
+                
+                # Retry cho các lỗi server
+                if any(keyword in error_msg for keyword in [
+                    'overloaded', 'unavailable', '503', '429'
+                ]) and attempt < max_retries - 1:
+                    
+                    wait_time = (attempt + 1) * 10  # 10s, 20s, 30s
+                    print(f"🔄 Retrying chunk {page_range} in {wait_time}s (attempt {attempt + 1}/{max_retries})")
+                    await asyncio.sleep(wait_time)
+                    continue
+                
+                print(f"❌ Error extracting from chunk {page_range} after {attempt + 1} attempts: {e}")
+                return None
+        
+        return None
     
     def _get_service(self, analysis_type: str):
         """Get appropriate service for analysis type"""

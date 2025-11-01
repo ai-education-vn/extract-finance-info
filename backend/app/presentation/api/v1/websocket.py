@@ -1,49 +1,96 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from ....infrastructure.websocket.connection_manager import manager
-from ....infrastructure.websocket.enhanced_connection_manager import enhanced_manager
 import uuid
+import json
+import asyncio
+import logging
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 @router.websocket("/ws/{document_id}")
 async def websocket_endpoint(websocket: WebSocket, document_id: str):
     """
-    Root-level WS endpoint -> ws://localhost:8000/ws/{document_id}
-    Keep simple: accept, register, then echo/keep-alive loop.
+    Enhanced WebSocket endpoint với reconnection support và progress restoration
+    Hoàn toàn tương thích với cấu trúc hiện tại
     """
     await manager.connect(websocket, document_id)
+    
+    # Tạo task để ping định kỳ
+    async def ping_client():
+        """Ping client mỗi 30 giây để keep connection alive"""
+        try:
+            while True:
+                await asyncio.sleep(30)
+                if websocket.client_state.name != "DISCONNECTED":
+                    ping_msg = {
+                        "type": "ping",
+                        "timestamp": manager.progress_cache.get(document_id, {}).get("timestamp")
+                    }
+                    await websocket.send_text(json.dumps(ping_msg))
+                else:
+                    break
+        except Exception as e:
+            logger.debug(f"Ping task ended for document {document_id}: {e}")
+    
+    # Bắt đầu ping task
+    ping_task = asyncio.create_task(ping_client())
+    
     try:
         while True:
-            # Wait for client ping/message to keep connection alive
-            data = await websocket.receive_text()
-            # For now echo back a small ack
-            await websocket.send_text(f'ack: {data}')
+            # Nhận message từ client
+            try:
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=60.0)
+                
+                # Xử lý message từ client
+                try:
+                    message = json.loads(data)
+                    
+                    if message.get("type") == "pong":
+                        # Client đã pong lại
+                        continue
+                    elif message.get("type") == "request_progress":
+                        # Client yêu cầu progress hiện tại
+                        cached = manager.get_cached_progress(document_id)
+                        if cached:
+                            response = cached.copy()
+                            response["type"] = "progress_restored"
+                            await websocket.send_text(json.dumps(response))
+                        continue
+                    elif message.get("type") == "request_history":
+                        # Client yêu cầu lịch sử progress
+                        history = manager.get_progress_history(document_id)
+                        response = {
+                            "type": "progress_history",
+                            "document_id": document_id,
+                            "history": history
+                        }
+                        await websocket.send_text(json.dumps(response))
+                        continue
+                    else:
+                        # Echo back acknowledgment (backward compatibility)
+                        await websocket.send_text(f'ack: {data}')
+                        
+                except json.JSONDecodeError:
+                    # Non-JSON message (backward compatibility)
+                    await websocket.send_text(f'ack: {data}')
+                    
+            except asyncio.TimeoutError:
+                # Timeout - gửi ping
+                try:
+                    ping_msg = {
+                        "type": "ping",
+                        "timestamp": manager.progress_cache.get(document_id, {}).get("timestamp")
+                    }
+                    await websocket.send_text(json.dumps(ping_msg))
+                except:
+                    break
+                    
     except WebSocketDisconnect:
-        manager.disconnect(websocket, document_id)
+        logger.info(f"WebSocket disconnected for document {document_id}")
     except Exception as e:
+        logger.error(f"WebSocket error for document {document_id}: {e}")
+    finally:
+        # Cleanup
+        ping_task.cancel()
         manager.disconnect(websocket, document_id)
-        print(f"WS error: {e}")
-
-# @router.websocket("/ws/{document_id}")
-# async def websocket_endpoint(websocket: WebSocket, document_id: str):
-#     """Enhanced WebSocket endpoint với subscription support"""
-#     client_id = str(uuid.uuid4())
-    
-#     try:
-#         # Connect with enhanced manager
-#         await enhanced_manager.connect(websocket, client_id)
-        
-#         # Subscribe to document updates
-#         await enhanced_manager.subscribe_to_document(client_id, document_id)
-        
-#         # Keep connection alive
-#         while True:
-#             data = await websocket.receive_text()
-#             # Echo acknowledgment
-#             await websocket.send_text(f'ack: {data}')
-            
-#     except WebSocketDisconnect:
-#         await enhanced_manager.disconnect(client_id)
-#     except Exception as e:
-#         await enhanced_manager.disconnect(client_id)
-#         print(f"WS error: {e}")
