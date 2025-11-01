@@ -395,89 +395,143 @@ DỮ LIỆU OCR: {data_text}
         except Exception:
             return 100
 
-    def get_weighted_score(self, roe, car, npl, cir) -> float:
-        # 1. Định nghĩa Trọng số
-        WEIGHTS = {"ROE": 0.25, "CAR": 0.30, "NPL": 0.30, "CIR": 0.15} # Tổng = 1.00
-        
-        # 2. Gán điểm cho từng chỉ số (Hàm ánh xạ)
-        def score_car(val): # CAR: Càng cao càng tốt
-            if val >= 12: return 100
-            if val >= 8.5: return 80
-            if val >= 7: return 60
-            if val >= 5: return 40
-            return 0
-
-        def score_npl(val): # NPL: Càng thấp càng tốt
-            if val <= 1.0: return 100
-            if val <= 1.5: return 80
-            if val <= 2.5: return 60
-            if val <= 3.5: return 40
-            return 0
-        
-        def score_roe(val): # ROE: Càng cao càng tốt
-            if val >= 18: return 100
-            if val >= 15: return 80
-            if val >= 12: return 60
-            if val >= 10: return 40
-            return 0
-
-        def score_cir(val): # CIR: Càng thấp càng tốt
-            if val <= 35: return 100
-            if val <= 40: return 80
-            if val <= 50: return 60
-            if val <= 55: return 40
-            return 0
+    def _compute_nim(self, extracted_data: Dict[str, Any]) -> float:
+        """Tính NIM (Net Interest Margin) %"""
+        try:
+            kd = extracted_data.get("KET_QUA_KD", {})
+            bctc = extracted_data.get("BCTC_COBAN", {})
             
-        # 3. Tính điểm tổng hợp
-        score = (score_roe(roe) * WEIGHTS["ROE"]) + \
-                (score_car(car) * WEIGHTS["CAR"]) + \
-                (score_npl(npl) * WEIGHTS["NPL"]) + \
-                (score_cir(cir) * WEIGHTS["CIR"])
-                
-        return score
+            thu_nhap_lai = float(kd.get("thu_nhap_lai_current", 0) or 0)
+            chi_phi_lai = float(kd.get("chi_phi_lai_current", 0) or 0)
+            total_assets = float(bctc.get("tong_tai_san_current", 0) or 0)
+            
+            net_interest_income = thu_nhap_lai - chi_phi_lai
+            if total_assets <= 0:
+                return 0
+            return (net_interest_income / total_assets) * 100
+        except Exception:
+            return 0
+
+    def get_camels_score(self, roe, roa, nim, car, npl, ldr) -> Dict[str, Any]:
+        """Tính điểm CAMELS theo thang điểm 1-5"""
+    
+        def score_roa(val):
+            if val >= 1.5: return 1  # Rất tốt
+            elif val >= 1.0: return 2  # Tốt
+            elif val >= 0.5: return 3  # Trung bình
+            elif val >= 0.2: return 4  # Yếu
+            else: return 5  # Rất yếu
+
+        def score_roe(val):
+            if val > 18: return 1  # Rất tốt
+            elif val >= 12: return 2  # Tốt
+            elif val >= 8: return 3  # Trung bình
+            elif val >= 5: return 4  # Yếu
+            else: return 5  # Rất yếu
+
+        def score_nim(val):
+            if val >= 4: return 1  # Rất tốt
+            elif val >= 3: return 2  # Tốt
+            elif val >= 2: return 3  # Trung bình
+            elif val >= 1: return 4  # Yếu
+            else: return 5  # Rất yếu
+
+        def score_car(val):
+            if val >= 12: return 1  # Rất tốt
+            elif val >= 10: return 2  # Tốt
+            elif val >= 8: return 3  # Trung bình
+            elif val >= 6: return 4  # Yếu
+            else: return 5  # Rất yếu
+
+        def score_npl(val):
+            if val < 2: return 1  # Rất tốt
+            elif val < 3: return 2  # Tốt
+            elif val < 5: return 3  # Trung bình
+            elif val < 8: return 4  # Yếu
+            else: return 5  # Rất yếu
+
+        def score_ldr(val):
+            if 70 <= val <= 90: return 1  # Rất tốt
+            elif (60 <= val < 70) or (90 < val <= 100): return 2  # Tốt
+            elif (50 <= val < 60) or (100 < val <= 110): return 3  # Trung bình
+            elif (40 <= val < 50) or (110 < val <= 120): return 4  # Yếu
+            else: return 5  # Rất yếu
+
+        # Tính điểm từng component
+        c_score = score_roa(roa)  # Capital adequacy (sử dụng ROA)
+        a_score = score_npl(npl)  # Asset quality
+        m_score = score_roe(roe)  # Management quality (sử dụng ROE)
+        e_score = score_nim(nim)  # Earnings ability
+        l_score = score_ldr(ldr)  # Liquidity
+        s_score = score_car(car)  # Sensitivity to market risk (sử dụng CAR)
+
+        # Tính điểm trung bình
+        average_score = (c_score + a_score + m_score + e_score + l_score + s_score) / 6
+
+        return {
+            "average_score": round(average_score, 2),
+            "components": {
+                "C_Capital": c_score,
+                "A_Asset": a_score,
+                "M_Management": m_score,
+                "E_Earnings": e_score,
+                "L_Liquidity": l_score,
+                "S_Sensitivity": s_score
+            },
+            "details": {
+                "ROA": round(roa, 2),
+                "NPL": round(npl, 2),
+                "ROE": round(roe, 2),
+                "NIM": round(nim, 2),
+                "LDR": round(ldr, 2),
+                "CAR": round(car, 2)
+            }
+        }
 
     def compute_credit_rating(self, camel_ratios: Dict[str, Any], extracted_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Tính xếp hạng tín dụng dựa trên CAMEL ratios và dữ liệu thô"""
+        """Tính xếp hạng tín dụng dựa trên CAMELS scoring"""
         try:
             # Lấy các chỉ số từ CAMEL ratios
             roe = float(camel_ratios.get("ROE", 0) or 0)
+            roa = float(camel_ratios.get("ROA", 0) or 0)
             car = float(camel_ratios.get("CAR_Estimate", 0) or 0)
-            npl_from_camel = float(camel_ratios.get("NPL_Ratio", 0) or 0)
+            npl = float(camel_ratios.get("NPL_Ratio", 0) or 0)
+            ldr = float(camel_ratios.get("LDR", 0) or 0)
             
-            # Tính CIR và NPL từ dữ liệu thô
-            cir = self._compute_cir(extracted_data)
-            npl = self._compute_npl_ratio(extracted_data) if npl_from_camel == 0 else npl_from_camel
+            # Tính NIM từ dữ liệu thô
+            nim = self._compute_nim(extracted_data)
             
-            total_score = self.get_weighted_score(roe, car, npl, cir)
-    
-            # 4. Gán xếp hạng dựa trên tổng điểm
-            if total_score >= 85:
-                grade, desc = "AAA", "Hoạt động quản trị rất tốt, uy tín vượt trội."
-            elif total_score >= 75:
-                grade, desc = "AA", "Hoạt động quản trị mạnh, có khả năng chống chịu cao."
-            elif total_score >= 65:
-                grade, desc = "A", "Hoạt động quản trị ổn định, có thể có điểm yếu nhỏ."
-            elif total_score >= 55:
-                grade, desc = "BBB", "Hoạt động quản trị trung bình, cần chú ý theo dõi."
+            # Tính CAMELS score
+            camels_result = self.get_camels_score(roe, roa, nim, car, npl, ldr)
+            average_score = camels_result["average_score"]
+            
+            # Xếp loại dựa trên điểm trung bình CAMELS
+            if average_score <= 1.5:
+                grade, desc = "Loại 1", "Rất tốt - Hoạt động rất hiệu quả, rủi ro thấp"
+            elif average_score <= 2.5:
+                grade, desc = "Loại 2", "Tốt - Hoạt động ổn định, có một số điểm cần cải thiện"
+            elif average_score <= 3.5:
+                grade, desc = "Loại 3", "Trung bình - Cần theo dõi chặt chẽ, có rủi ro tiềm ẩn"
+            elif average_score <= 4.5:
+                grade, desc = "Loại 4", "Yếu - Có vấn đề nghiêm trọng, cần biện pháp khắc phục"
             else:
-                grade, desc = "BB", "Hoạt động quản trị yếu, rủi ro cao."
-                
+                grade, desc = "Loại 5", "Rất yếu - Rủi ro cao, cần can thiệp ngay lập tức"
+            
             return {
                 "grade": grade,
-                "score": round(total_score, 0),
+                "score": round(average_score, 2),
                 "description": desc,
-                "details": {
-                    "ROE": round(roe, 2),
-                    "CAR": round(car, 2),
-                    "NPL": round(npl, 2),
-                    "CIR": round(cir, 2)
-                }
+                "camels_breakdown": camels_result["components"],
+                "details": camels_result["details"]
             }
+            
         except Exception as e:
+            print(f"❌ Error computing CAMELS rating: {e}")
             # Fallback rating
             return {
                 "grade": "N/A",
                 "score": 0,
                 "description": "Không đủ dữ liệu để đánh giá",
-                "details": {"ROE": 0, "CAR": 0, "NPL": 0, "CIR": 0}
+                "camels_breakdown": {},
+                "details": {"ROA": 0, "NPL": 0, "ROE": 0, "NIM": 0, "LDR": 0, "CAR": 0}
             }
