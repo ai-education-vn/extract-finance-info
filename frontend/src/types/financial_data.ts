@@ -14,14 +14,24 @@ export interface BaselIIRatios {
 }
 
 export interface CreditRating {
-    grade: "AAA" | "AA" | "A" | "BBB" | "BB" | "N/A";
+    grade: "Loại 1" | "Loại 2" | "Loại 3" | "Loại 4" | "Loại 5" | "N/A";
     score: number;
     description: string;
+    camels_breakdown?: {
+        C_Capital: number;
+        A_Asset: number;
+        M_Management: number;
+        E_Earnings: number;
+        L_Liquidity: number;
+        S_Sensitivity: number;
+    };
     details: {
+        ROA: number;
         ROE: number;
+        NIM: number;
         CAR: number;
         NPL: number;
-        CIR: number;
+        LDR: number;
     };
 }
 

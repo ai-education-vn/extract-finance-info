@@ -225,9 +225,10 @@ async def list_documents(
 
     # in-memory sort only for this page (cheap)
     if sort_by == "credit_rating":
-        grade_map = {"AAA": 5, "AA": 4, "A": 3, "BBB": 2, "BB": 1}
+        # Update grade mapping for CAMELS rating system
+        grade_map = {"Loại 1": 5, "Loại 2": 4, "Loại 3": 3, "Loại 4": 2, "Loại 5": 1}
         def rank(item):
-            return grade_map.get((item[1] or "").upper(), -9999)
+            return grade_map.get((item[1] or ""), -9999)
         enriched.sort(key=rank, reverse=(order or "desc").lower() == "desc")
     
     return APIResponse(

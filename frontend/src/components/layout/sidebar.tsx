@@ -75,6 +75,12 @@ export default function AppSidebarLayout({
       icon: <FileIcon className="w-5 h-5" />,
       tooltip: "Quản lý tài liệu tài chính",
     },
+    {
+      href: "/references",
+      label: "Tham chiếu",
+      icon: <CreditCard className="w-5 h-5" />,
+      tooltip: "Bảng quy đổi & công thức",
+    },
   ];
 
   // const bottomMenu = [
