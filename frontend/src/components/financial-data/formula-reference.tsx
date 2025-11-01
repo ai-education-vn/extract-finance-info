@@ -19,24 +19,25 @@ export function FormulaReference() {
     {
       name: "ROE (Return on Equity)",
       formula: "ROE = (Lợi nhuận sau thuế / Vốn chủ sở hữu) × 100%",
-      description: "Đo lường khả năng sinh lời cho cổ đông",
+      description: "Đo lường khả năng sinh lời cho chủ sở hữu/vốn chủ sở hữu",
       goodThreshold: "> 18%",
       warningThreshold: "5% - 18%",
       poorThreshold: "< 5%",
     },
     {
-      name: "NIM (Net Interest Margin)",
-      formula: "NIM = (Thu nhập lãi - Chi phí lãi) / Tổng tài sản × 100%",
-      description: "Đo lường hiệu quả quản lý lãi suất",
-      goodThreshold: "≥ 4%",
-      warningThreshold: "1% - 4%",
+      name: "NII (Net Interest Income)",
+      formula: "NII = (Thu nhập lãi thuần / Tổng tài sản) × 100%",
+      description:
+        "Thu nhập lãi thuần so với tổng tài sản (đo lường hiệu quả hoạt động lãi)",
+      goodThreshold: "≥ 3%",
+      warningThreshold: "1% - 3%",
       poorThreshold: "< 1%",
     },
     {
       name: "NPL Ratio (Non-Performing Loan)",
       formula:
-        "NPL = (Nợ dưới TC + Nợ nghi ngờ + Nợ mất vốn) / Tổng dư nợ × 100%",
-      description: "Tỷ lệ nợ xấu phản ánh chất lượng tài sản",
+        "NPL = (Nợ Nhóm 3 + Nợ Nhóm 4 + Nợ Nhóm 5) / Cho vay khách hàng × 100%",
+      description: "Tỷ lệ nợ xấu phản ánh chất lượng danh mục cho vay",
       goodThreshold: "< 2%",
       warningThreshold: "2% - 5%",
       poorThreshold: "> 5%",
@@ -46,13 +47,15 @@ export function FormulaReference() {
       formula: "LDR = Cho vay khách hàng / Tiền gửi khách hàng × 100%",
       description: "Đo lường thanh khoản và khả năng cho vay",
       goodThreshold: "70% - 90%",
-      warningThreshold: "60-70% hoặc 90-110%",
+      warningThreshold: "60% - 70% hoặc 90% - 110%",
       poorThreshold: "< 60% hoặc > 110%",
     },
     {
-      name: "CAR (Capital Adequacy Ratio)",
-      formula: "CAR = Vốn chủ sở hữu / Tài sản có rủi ro × 100%",
-      description: "Đo lường mức độ an toàn vốn",
+      name: "CAR (Capital Adequacy Ratio) - custom",
+      formula:
+        "CAR = (Vốn điều lệ + Các quỹ dự trữ + Lợi nhuận chưa phân phối) / (Cho vay khách hàng + Chứng khoán đầu tư + Bảo lãnh khác) × 100%",
+      description:
+        "Tỷ lệ đánh giá khả năng chịu đựng rủi ro vốn dựa trên cấu trúc vốn so với tài sản rủi ro (theo công thức yêu cầu)",
       goodThreshold: "≥ 12%",
       warningThreshold: "8% - 12%",
       poorThreshold: "< 8%",

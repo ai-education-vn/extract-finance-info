@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/tooltip";
 import { ExtractionResult } from "@/types/financial_data";
 import { CamelsBreakdown } from "./camels-breakdown";
-import { FinancialIndicators } from "./financial-indicators";
+// import { FinancialIndicators } from "./financial-indicators";
 import { getCamelsOverallExplanation } from "../utils/camels-explanations";
 
 interface CreditRatingCardProps {
@@ -82,7 +82,7 @@ export function CreditRatingCard({ result }: CreditRatingCardProps) {
           </div>
 
          
-          <FinancialIndicators details={rating.details || {}} />
+          {/* <FinancialIndicators details={rating.details || {}} /> */}
         
          {rating.camels_breakdown && (
             <CamelsBreakdown breakdown={rating.camels_breakdown} />

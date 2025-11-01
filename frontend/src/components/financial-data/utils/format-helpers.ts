@@ -70,6 +70,8 @@ export const getFinancialLabel = (key: string) => {
         tm_vang_bac: "Tiền mặt, vàng bạc",
         tg_nhnn: "Tiền gửi tại NHNN",
         ck_kinh_doanh: "Chứng khoán kinh doanh",
+        chung_khoan_dau_tu: "Chứng khoán đầu tư",
+
         thu_nhap_lai: "Thu nhập lãi",
         chi_phi_lai: "Chi phí lãi",
         lai_thuan_dv: "Lãi thuần từ dịch vụ",
@@ -88,11 +90,18 @@ export const getFinancialLabel = (key: string) => {
         other_commitments: "Cam kết khác",
         fx_commitments: "Cam kết ngoại hối",
         derivatives: "Công cụ phái sinh",
+
         charter_capital: "Vốn điều lệ",
         share_premium: "Thặng dư vốn cổ phần",
         reserves: "Quỹ dự trữ",
         retained_earnings: "Lợi nhuận chưa phân phối",
         minority_interest: "Lợi ích cổ đông thiểu số",
+
+        von_dieu_le: "Vốn điều lệ",
+        cac_quy_du_tru: "Các quỹ dự trữ",
+        loi_nhuan_chua_phan_phoi: "Lợi nhuận chưa phân phối",
+        von_khac: "Vốn khác",
+  
         loans_by_risk_grade: "Cho vay theo phân hạng rủi ro",
         written_off_loans: "Nợ đã xóa",
         recoveries: "Thu hồi nợ",
@@ -102,12 +111,15 @@ export const getFinancialLabel = (key: string) => {
         fx_trading: "Kinh doanh ngoại hối",
         derivatives_trading: "Kinh doanh phái sinh",
         held_to_maturity: "Nắm giữ đến ngày đáo hạn",
+        
         sovereign_exposure: "Rủi ro chính phủ",
         bank_exposure: "Rủi ro ngân hàng",
         corporate_exposure: "Rủi ro doanh nghiệp",
         retail_exposure: "Rủi ro bán lẻ",
         real_estate_exposure: "Rủi ro bất động sản",
         other_investments: "Đầu tư khác",
+
+        bao_lanh_khac: "Bảo lãnh khác (RWA)"
     };
     return labels[key] || key.replace(/_/g, " ");
 };

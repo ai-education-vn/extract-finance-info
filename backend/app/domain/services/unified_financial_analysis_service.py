@@ -75,6 +75,7 @@ I. TÌM BẢNG "BÁO CÁO TÌNH HÌNH TÀI CHÍNH HỢP NHẤT":
 - Tiền mặt, vàng bạc: tìm "I. Tiền mặt, vàng bạc, đá quý"  
 - Tiền gửi tại NHNN: tìm "II. Tiền gửi tại NHNN"
 - Chứng khoán kinh doanh: tìm "IV. Chứng khoán kinh doanh"
+- Chứng khoán đầu tư: Tìm chứng khoán đầu tư
 - VÍ DỤ: nếu thấy "IV. Chứng khoán kinh doanh    4.066.934    4.798.875"
 - Thì: ck_kinh_doanh_current = 4066934, ck_kinh_doanh_previous = 4798875
 
@@ -121,7 +122,7 @@ IV. TÌNH HÌNH NGOẠI BẢNG (Off-balance sheet):
 
 V. VỐN CHỦ SỞ HỮU CHI TIẾT (Capital Structure):
 24. Vốn điều lệ
-25. Thặng dư vốn cổ phần
+25. Vốn khác
 26. Các quỹ dự trữ
 27. Lợi nhuận chưa phân phối
 28. Lợi ích cổ đông không kiểm soát
@@ -145,7 +146,7 @@ VIII. TÀI SẢN CÓ RỦI RO (Risk-weighted Assets):
 40. Cho vay doanh nghiệp
 41. Cho vay cá nhân
 42. Cho vay bất động sản
-43. Các khoản đầu tư khác
+43. Bảo lãnh khác
 
 DỮ LIỆU OCR: {data_text}
 """
@@ -209,6 +210,8 @@ DỮ LIỆU OCR: {data_text}
                         "tg_nhnn_previous": types.Schema(type=types.Type.INTEGER),
                         "ck_kinh_doanh_current": types.Schema(type=types.Type.INTEGER),
                         "ck_kinh_doanh_previous": types.Schema(type=types.Type.INTEGER),
+                        "chung_khoan_dau_tu_current": types.Schema(type=types.Type.INTEGER),
+                        "chung_khoan_dau_tu_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
                 "KET_QUA_KD": types.Schema(
@@ -230,6 +233,8 @@ DỮ LIỆU OCR: {data_text}
                         "ln_truoc_thue_previous": types.Schema(type=types.Type.INTEGER),
                         "ln_sau_thue_current": types.Schema(type=types.Type.INTEGER),
                         "ln_sau_thue_previous": types.Schema(type=types.Type.INTEGER),
+                        "thu_nhap_lai_thuan_current": types.Schema(type=types.Type.INTEGER),
+                        "thu_nhap_lai_thuan_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
                 "NO_XAU": types.Schema(
@@ -249,31 +254,19 @@ DỮ LIỆU OCR: {data_text}
                     properties={
                         "guarantees_issued_current": types.Schema(type=types.Type.INTEGER),
                         "guarantees_issued_previous": types.Schema(type=types.Type.INTEGER),
-                        "letters_of_credit_current": types.Schema(type=types.Type.INTEGER),
-                        "letters_of_credit_previous": types.Schema(type=types.Type.INTEGER),
-                        "other_guarantees_current": types.Schema(type=types.Type.INTEGER),
-                        "other_guarantees_previous": types.Schema(type=types.Type.INTEGER),
-                        "other_commitments_current": types.Schema(type=types.Type.INTEGER),
-                        "other_commitments_previous": types.Schema(type=types.Type.INTEGER),
-                        "fx_commitments_current": types.Schema(type=types.Type.INTEGER),
-                        "fx_commitments_previous": types.Schema(type=types.Type.INTEGER),
-                        "derivatives_current": types.Schema(type=types.Type.INTEGER),
-                        "derivatives_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
                 "CAPITAL_STRUCTURE": types.Schema(
                     type=types.Type.OBJECT,
                     properties={
-                        "charter_capital_current": types.Schema(type=types.Type.INTEGER),
-                        "charter_capital_previous": types.Schema(type=types.Type.INTEGER),
-                        "share_premium_current": types.Schema(type=types.Type.INTEGER),
-                        "share_premium_previous": types.Schema(type=types.Type.INTEGER),
-                        "reserves_current": types.Schema(type=types.Type.INTEGER),
-                        "reserves_previous": types.Schema(type=types.Type.INTEGER),
-                        "retained_earnings_current": types.Schema(type=types.Type.INTEGER),
-                        "retained_earnings_previous": types.Schema(type=types.Type.INTEGER),
-                        "minority_interest_current": types.Schema(type=types.Type.INTEGER),
-                        "minority_interest_previous": types.Schema(type=types.Type.INTEGER),
+                        "von_dieu_le_current": types.Schema(type=types.Type.INTEGER),
+                        "von_dieu_le_previous": types.Schema(type=types.Type.INTEGER),
+                        "cac_quy_du_tru_current": types.Schema(type=types.Type.INTEGER),
+                        "cac_quy_du_tru_previous": types.Schema(type=types.Type.INTEGER),
+                        "loi_nhuan_chua_phan_phoi_current": types.Schema(type=types.Type.INTEGER),
+                        "loi_nhuan_chua_phan_phoi_previous": types.Schema(type=types.Type.INTEGER),
+                        "von_khac_current": types.Schema(type=types.Type.INTEGER),
+                        "von_khac_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
                 "CREDIT_RISK": types.Schema(
@@ -281,14 +274,6 @@ DỮ LIỆU OCR: {data_text}
                     properties={
                         "loans_by_risk_grade_current": types.Schema(type=types.Type.INTEGER),
                         "loans_by_risk_grade_previous": types.Schema(type=types.Type.INTEGER),
-                        "written_off_loans_current": types.Schema(type=types.Type.INTEGER),
-                        "written_off_loans_previous": types.Schema(type=types.Type.INTEGER),
-                        "recoveries_current": types.Schema(type=types.Type.INTEGER),
-                        "recoveries_previous": types.Schema(type=types.Type.INTEGER),
-                        "specific_provisions_current": types.Schema(type=types.Type.INTEGER),
-                        "specific_provisions_previous": types.Schema(type=types.Type.INTEGER),
-                        "general_provisions_current": types.Schema(type=types.Type.INTEGER),
-                        "general_provisions_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
                 "MARKET_RISK": types.Schema(
@@ -296,12 +281,6 @@ DỮ LIỆU OCR: {data_text}
                     properties={
                         "trading_securities_current": types.Schema(type=types.Type.INTEGER),
                         "trading_securities_previous": types.Schema(type=types.Type.INTEGER),
-                        "fx_trading_current": types.Schema(type=types.Type.INTEGER),
-                        "fx_trading_previous": types.Schema(type=types.Type.INTEGER),
-                        "derivatives_trading_current": types.Schema(type=types.Type.INTEGER),
-                        "derivatives_trading_previous": types.Schema(type=types.Type.INTEGER),
-                        "held_to_maturity_current": types.Schema(type=types.Type.INTEGER),
-                        "held_to_maturity_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
                 "RISK_WEIGHTED_ASSETS": types.Schema(
@@ -309,16 +288,8 @@ DỮ LIỆU OCR: {data_text}
                     properties={
                         "sovereign_exposure_current": types.Schema(type=types.Type.INTEGER),
                         "sovereign_exposure_previous": types.Schema(type=types.Type.INTEGER),
-                        "bank_exposure_current": types.Schema(type=types.Type.INTEGER),
-                        "bank_exposure_previous": types.Schema(type=types.Type.INTEGER),
-                        "corporate_exposure_current": types.Schema(type=types.Type.INTEGER),
-                        "corporate_exposure_previous": types.Schema(type=types.Type.INTEGER),
-                        "retail_exposure_current": types.Schema(type=types.Type.INTEGER),
-                        "retail_exposure_previous": types.Schema(type=types.Type.INTEGER),
-                        "real_estate_exposure_current": types.Schema(type=types.Type.INTEGER),
-                        "real_estate_exposure_previous": types.Schema(type=types.Type.INTEGER),
-                        "other_investments_current": types.Schema(type=types.Type.INTEGER),
-                        "other_investments_previous": types.Schema(type=types.Type.INTEGER),
+                        "bao_lanh_khac_current": types.Schema(type=types.Type.INTEGER),
+                        "bao_lanh_khac_previous": types.Schema(type=types.Type.INTEGER),
                     }
                 ),
             }
@@ -499,7 +470,7 @@ DỮ LIỆU OCR: {data_text}
             ldr = float(camel_ratios.get("LDR", 0) or 0)
             
             # Tính NIM từ dữ liệu thô
-            nim = self._compute_nim(extracted_data)
+            nim = float(camel_ratios.get("NIM", 0) or 0)
             
             # Tính CAMELS score
             camels_result = self.get_camels_score(roe, roa, nim, car, npl, ldr)
