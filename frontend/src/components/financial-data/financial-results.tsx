@@ -1,19 +1,19 @@
 "use client";
 import React, { useState, useMemo } from "react";
-import { ExtractionResult } from "@/types/camel";
+import { ExtractionResult } from "@/types/financial_data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecalculateRatios } from "./recalculate-ratios";
 import { Button } from "@/components/ui/button";
-import { Calculator } from "lucide-react";
+import { Calculator, RefreshCw } from "lucide-react";
 
-interface CamelResultsProps {
+interface FinancialResultsProps {
   result: ExtractionResult;
   onUpdate?: (updatedResult: ExtractionResult) => void; // Add optional update callback
 }
 
-export function CamelResults({ result, onUpdate }: CamelResultsProps) {
+export function FinancialResults({ result, onUpdate }: FinancialResultsProps) {
   const [showRecalc, setShowRecalc] = useState(false);
   const [activeTab, setActiveTab] = useState("balance-sheet");
 
@@ -331,6 +331,180 @@ export function CamelResults({ result, onUpdate }: CamelResultsProps) {
           ))}
         </div>
       )}
+
+      {/* Credit Rating Display */}
+      {(() => {
+        const rating =
+          result.credit_rating ||
+          result.CREDIT_RATING ||
+          result.extracted_data?.metadata?.credit_rating;
+
+        if (!rating?.grade || rating.grade === "N/A") return null;
+
+        const getRatingColor = (grade: string) => {
+          switch (grade) {
+            case "AAA":
+              return "bg-emerald-50 text-emerald-700 border-emerald-200";
+            case "AA":
+              return "bg-blue-50 text-blue-700 border-blue-200";
+            case "A":
+              return "bg-cyan-50 text-cyan-700 border-cyan-200";
+            case "BBB":
+              return "bg-yellow-50 text-yellow-700 border-yellow-200";
+            case "BB":
+              return "bg-red-50 text-red-700 border-red-200";
+            default:
+              return "bg-gray-50 text-gray-700 border-gray-200";
+          }
+        };
+
+        const getRatingBadgeColor = (grade: string) => {
+          switch (grade) {
+            case "AAA":
+              return "bg-emerald-600 hover:bg-emerald-700 text-white";
+            case "AA":
+              return "bg-blue-600 hover:bg-blue-700 text-white";
+            case "A":
+              return "bg-cyan-600 hover:bg-cyan-700 text-white";
+            case "BBB":
+              return "bg-yellow-600 hover:bg-yellow-700 text-white";
+            case "BB":
+              return "bg-red-600 hover:bg-red-700 text-white";
+            default:
+              return "bg-gray-600 hover:bg-gray-700 text-white";
+          }
+        };
+
+        return (
+          <Card
+            className={`mb-6 border-2 ${getRatingColor(rating.grade)
+              .split(" ")
+              .slice(2)
+              .join(" ")}`}
+          >
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="text-lg">🏆 Xếp hạng tín dụng</span>
+                  <Badge
+                    className={`text-xl px-4 py-2 font-bold ${getRatingBadgeColor(
+                      rating.grade
+                    )}`}
+                  >
+                    {rating.grade}
+                  </Badge>
+                  <span className="text-sm text-muted-foreground">
+                    ({rating.score}/100 điểm)
+                  </span>
+                </div>
+                {/* {onUpdate && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const toastId = toast.loading(
+                        "Đang tính lại xếp hạng..."
+                      );
+                      try {
+                        await apiClient.recalculateCreditRating(
+                          result.document_id
+                        );
+                        toast.success("Đã cập nhật xếp hạng tín dụng", {
+                          id: toastId,
+                        });
+                        // Reload results
+                        const newResult = await apiClient.getExtractionResult(
+                          result.document_id
+                        );
+                        onUpdate(newResult.data);
+                      } catch (error) {
+                        toast.error("Cập nhật xếp hạng thất bại", {
+                          id: toastId,
+                        });
+                      }
+                    }}
+                  >
+                    <RefreshCw className="w-4 h-4 mr-1" />
+                    Tính lại
+                  </Button>
+                )} */}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className={getRatingColor(rating.grade)}>
+              <div className="mb-4">
+                <p className="text-sm font-medium mb-2">📋 Mô tả:</p>
+                <p className="text-sm">{rating.description}</p>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="text-center">
+                  <div className="text-xs text-muted-foreground mb-1">ROE</div>
+                  <div className="font-bold text-lg">
+                    {rating.details?.ROE?.toFixed(2) || "N/A"}%
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {rating.details?.ROE > 15
+                      ? "✅ Tốt"
+                      : rating.details?.ROE > 10
+                      ? "⚠️ TB"
+                      : "❌ Kém"}
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-xs text-muted-foreground mb-1">CAR</div>
+                  <div className="font-bold text-lg">
+                    {rating.details?.CAR?.toFixed(2) || "N/A"}%
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {rating.details?.CAR > 10
+                      ? "✅ Tốt"
+                      : rating.details?.CAR > 8
+                      ? "⚠️ TB"
+                      : "❌ Kém"}
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-xs text-muted-foreground mb-1">
+                    Nợ xấu
+                  </div>
+                  <div className="font-bold text-lg">
+                    {rating.details?.NPL?.toFixed(2) || "N/A"}%
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {rating.details?.NPL < 2
+                      ? "✅ Tốt"
+                      : rating.details?.NPL < 3
+                      ? "⚠️ TB"
+                      : "❌ Kém"}
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-xs text-muted-foreground mb-1">CIR</div>
+                  <div className="font-bold text-lg">
+                    {rating.details?.CIR?.toFixed(2) || "N/A"}%
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {rating.details?.CIR < 50
+                      ? "✅ Tốt"
+                      : rating.details?.CIR < 60
+                      ? "⚠️ TB"
+                      : "❌ Kém"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t">
+                {/* <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>
+                    Tiêu chuẩn xếp hạng dựa trên quy định ngân hàng Việt Nam
+                  </span>
+                  <span>Cập nhật: {new Date().toLocaleDateString()}</span>
+                </div> */}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* CAMELS Ratios Overview */}
       {hasCAMEL && (

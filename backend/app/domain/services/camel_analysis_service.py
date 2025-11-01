@@ -173,6 +173,8 @@ DỮ LIỆU OCR: {data_text}
         kqkd = extracted_data.get("KET_QUA_KD", {}) or {}
         no_xau = extracted_data.get("NO_XAU", {}) or {}
         thanh_khoan = extracted_data.get("THANH_KHOAN", {}) or {}
+        rwa_data = extracted_data.get("RISK_WEIGHTED_ASSETS", {}) or {}
+        cap_str = extracted_data.get("CAPITAL_STRUCTURE", {}) or {} 
         
         try:
             def D(v):
@@ -191,7 +193,30 @@ DỮ LIỆU OCR: {data_text}
             total_assets = D(bctc.get('tong_tai_san_current', 0))
             equity = D(bctc.get('vcs_huu_current', 0))
             deposits = D(bctc.get('tien_gui_kh_current', 0))
+
+            rwa = (D(rwa_data.get('sovereign_exposure_current', 0)) +
+            D(rwa_data.get('bank_exposure_current', 0)) +
+            D(rwa_data.get('corporate_exposure_current', 0)) +
+            D(rwa_data.get('retail_exposure_current', 0)) +
+            D(rwa_data.get('real_estate_exposure_current', 0)) +
+            D(rwa_data.get('other_investments_current', 0)))
+
+            tier_1_capital = D(cap_str.get('charter_capital_current', 0)) + \
+                 D(cap_str.get('share_premium_current', 0)) + \
+                 D(cap_str.get('retained_earnings_current', 0)) + \
+                 D(cap_str.get('reserves_current', 0)) + \
+                 D(cap_str.get('minority_interest_current', 0))
             
+            general_provision = D(extracted_data.get("CREDIT_RISK", {}).get('general_provisions_current', 0))
+            max_t2_provision = rwa * D('0.0125') 
+            tier_2_capital = min(general_provision, max_t2_provision) 
+
+            total_capital = tier_1_capital + tier_2_capital
+
+            print("total_capital:", total_capital)
+            print("tong tai san:", total_assets)
+            print("rwa", rwa)
+
             # 1. NPL Ratio (Asset Quality)
             if total_loans > 0:
                 ratios['NPL_Ratio'] = float((bad_loans / total_loans) * 100)
@@ -213,8 +238,8 @@ DỮ LIỆU OCR: {data_text}
                 ratios['LDR'] = float((total_loans / deposits) * 100)
             
             # 6. Capital Adequacy Ratio (Estimate)
-            if total_assets > 0:
-                ratios['CAR_Estimate'] = float((equity / total_assets) * 100)
+            if total_capital > 0:
+                ratios['CAR_Estimate'] = float((total_capital / rwa) * 100)
                 
         except Exception as e:
             print(f"Error calculating CAMEL ratios: {e}")
